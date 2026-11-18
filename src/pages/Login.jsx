@@ -7,7 +7,6 @@ import LiveBackground from '../components/atmosphere/LiveBackground'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { getRoleHome } from '../lib/auth'
-import { MIN_PASSWORD_LENGTH } from '../lib/cloudflare'
 
 export default function Login() {
   const { user, login, ready, configError } = useAuth()
@@ -47,14 +46,14 @@ export default function Login() {
     setPassword('')
     setShowPassword(false)
     try {
-      if (nextPassword.length < MIN_PASSWORD_LENGTH) {
+      if (nextPassword.length < 8) {
         setError(t('domain.error.passwordTooShort'))
         return
       }
       const found = await login(username.trim(), nextPassword)
       navigate(getRoleHome(found.role))
-    } catch {
-      setError(t('login.error.invalidCredentials'))
+    } catch (err) {
+      setError(err?.message || t('login.error.invalidCredentials'))
     } finally {
       setLoading(false)
     }
@@ -95,7 +94,7 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
                 required
-                minLength={MIN_PASSWORD_LENGTH}
+                minLength={8}
               />
               <button
                 type="button"
