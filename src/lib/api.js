@@ -51,6 +51,22 @@ function normalizeIncomingSchedule(schedule = [], fallbackTeacherId = null) {
   return normalizeSchedulePayload(schedule, fallbackTeacherId)
 }
 
+function clockMinutes(value) {
+  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/)
+  if (!match) return ''
+  return `${match[1].padStart(2, '0')}:${match[2]}`
+}
+
+/** Jadval haqiqatan o‘zgarganini solishtirish. `15:00` va `15:00:00` bir xil. */
+export function scheduleChangeSignature(schedule, teacherId) {
+  return JSON.stringify(normalizeSchedulePayload(schedule, teacherId).map((slot) => ({
+    day: Number(slot.day) || 0,
+    startTime: clockMinutes(slot.startTime),
+    endTime: clockMinutes(slot.endTime),
+    teacherId: slot.teacherId || null,
+  })))
+}
+
 function parentPhoneForDb(payload) {
   if (payload.fatherPhone != null || payload.motherPhone != null) {
     return packParentPhones(payload.fatherPhone, payload.motherPhone)
@@ -498,8 +514,8 @@ export async function updateGroup(id, updates, currentGroups = []) {
   if (conflict) throw new Error(conflict)
 
   const scheduleChanged = (updates.schedule != null || updates.teacherId !== undefined)
-    && JSON.stringify(normalizeSchedulePayload(existing.schedule, existing.teacherId))
-      !== JSON.stringify(normalizeSchedulePayload(merged.schedule, merged.teacherId))
+    && scheduleChangeSignature(existing.schedule, existing.teacherId)
+      !== scheduleChangeSignature(merged.schedule, merged.teacherId)
   if (scheduleChanged) {
     const reason = String(updates.scheduleReason || '').trim()
     if (reason.length < 3) throw new Error('Jadval o‘zgarishining sababini kamida 3 ta belgi bilan yozing.')

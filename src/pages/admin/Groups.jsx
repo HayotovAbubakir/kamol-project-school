@@ -24,6 +24,7 @@ import { getGroupMonthFinance, groupTeacherIds, primaryGroupTeacherId, slotTeach
 import { groupSearchFields, matchesSearch } from '../../lib/search'
 import { DAYS, currentMonthYear, formatMoney, formatPhone } from '../../lib/utils'
 import { translate as tr } from '../../i18n/runtime'
+import { scheduleChangeSignature } from '../../lib/api'
 
 const emptySlot = () => ({ day: 1, startTime: '09:00', endTime: '10:30', teacherId: '' })
 const DAY_KEYS = {
@@ -444,6 +445,21 @@ export default function AdminGroups() {
       >
         {error && <div className="alert alert-error">{error}</div>}
         <form id="group-form" onSubmit={submit} className="entity-form">
+          {(() => {
+            const editingGroup = data.groups.find((group) => group.id === editingId)
+            const scheduleDirty = Boolean(editingGroup)
+              && scheduleChangeSignature(form.schedule, primaryGroupTeacherId({ schedule: form.schedule }))
+                !== scheduleChangeSignature(editingGroup.schedule, editingGroup.teacherId)
+            if (!scheduleDirty) return null
+            return (
+              <div className="field">
+                <label htmlFor="schedule-reason">{tr('Jadval o‘zgarish sababi')}</label>
+                <input id="schedule-reason" className="input" maxLength="500" value={form.scheduleReason}
+                  onChange={(event) => setForm({ ...form, scheduleReason: event.target.value })}
+                  placeholder={tr('Masalan: dars vaqti ko‘chirildi')} />
+              </div>
+            )
+          })()}
           <section className="form-section">
             <header className="form-section-head">
               <strong>{t('admin.form.groupMain')}</strong>
@@ -459,6 +475,34 @@ export default function AdminGroups() {
                 onChange={(monthlyFee) => setForm((prev) => ({ ...prev, monthlyFee }))}
                 required
               />
+            </div>
+          </section>
+          <section className="form-section">
+            <header className="form-section-head">
+              <strong>{t('admin.label.students')}</strong>
+            </header>
+            <div className="student-group-list">
+              {data.students.length === 0 ? (
+                <p className="group-teacher-empty">{t('admin.group.noStudents')}</p>
+              ) : (
+                data.students.map((student) => (
+                  <label key={student.id} className="student-group-chip">
+                    <input
+                      type="checkbox"
+                      checked={form.studentIds.includes(student.id)}
+                      onChange={() => {
+                        setForm((prev) => ({
+                          ...prev,
+                          studentIds: prev.studentIds.includes(student.id)
+                            ? prev.studentIds.filter((id) => id !== student.id)
+                            : [...prev.studentIds, student.id],
+                        }))
+                      }}
+                    />
+                    <span>{student.name}</span>
+                  </label>
+                ))
+              )}
             </div>
           </section>
           <section className="form-section">
@@ -589,42 +633,6 @@ export default function AdminGroups() {
               </button>
             )}
           </div>
-          {editingId ? (
-            <div className="field">
-              <label htmlFor="schedule-reason">{tr('Jadval o‘zgarish sababi')}</label>
-              <input id="schedule-reason" className="input" maxLength="500" value={form.scheduleReason}
-                onChange={(event) => setForm({ ...form, scheduleReason: event.target.value })}
-                placeholder={tr('Masalan: yangi o‘quv guruhi jadvali')} />
-            </div>
-          ) : null}
-          </section>
-          <section className="form-section">
-            <header className="form-section-head">
-              <strong>{t('admin.label.students')}</strong>
-            </header>
-            <div className="student-group-list">
-              {data.students.length === 0 ? (
-                <p className="group-teacher-empty">{t('admin.group.noStudents')}</p>
-              ) : (
-                data.students.map((student) => (
-                  <label key={student.id} className="student-group-chip">
-                    <input
-                      type="checkbox"
-                      checked={form.studentIds.includes(student.id)}
-                      onChange={() => {
-                        setForm((prev) => ({
-                          ...prev,
-                          studentIds: prev.studentIds.includes(student.id)
-                            ? prev.studentIds.filter((id) => id !== student.id)
-                            : [...prev.studentIds, student.id],
-                        }))
-                      }}
-                    />
-                    <span>{student.name}</span>
-                  </label>
-                ))
-              )}
-            </div>
           </section>
         </form>
       </Modal>

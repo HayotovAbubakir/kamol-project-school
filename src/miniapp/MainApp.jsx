@@ -60,6 +60,7 @@ import WeekScheduleScreen from './screens/WeekScheduleScreen.jsx'
 import PaymentForm from './screens/PaymentForm.jsx'
 import FaceCapture from '../components/face/FaceCapture.jsx'
 import FacePhotosPanel from '../components/face/FacePhotosPanel.jsx'
+import { FACE_ID_ENABLED } from '../lib/faceFeature.js'
 import AttendanceSourceTag from '../components/face/AttendanceSourceTag.jsx'
 import { buildFaceLabels } from '../components/face/faceLabels.js'
 import { faceApi, isFaceLockedError } from '../lib/faceApi.js'
@@ -340,7 +341,7 @@ export default function MainApp() {
   const [faceShots, setFaceShots] = useState({})
   const [faceCaptureKey, setFaceCaptureKey] = useState(0)
   const [faceStudentId, setFaceStudentId] = useState(null)
-  const [manualAttendanceOpen, setManualAttendanceOpen] = useState(false)
+  const [manualAttendanceOpen, setManualAttendanceOpen] = useState(!FACE_ID_ENABLED)
   const faceLabels = buildFaceLabels(t)
   const confirmFaceAction = (text) => new Promise((resolve) => {
     setConfirmDialog({ title: text, description: '', onConfirm: () => resolve(true) })
@@ -2215,16 +2216,18 @@ export default function MainApp() {
             )}
             {canMarkAttendance && (
               <Panel className="mt-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-bold">{faceLabels.manualTitle()}</h2>
-                    <p className="mt-1 text-xs text-[var(--mini-muted)]">{faceLabels.manualHint()}</p>
+                {FACE_ID_ENABLED ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-bold">{faceLabels.manualTitle()}</h2>
+                      <p className="mt-1 text-xs text-[var(--mini-muted)]">{faceLabels.manualHint()}</p>
+                    </div>
+                    <ActionButton className="mini-secondary min-h-9 shrink-0 px-3 text-xs" aria-expanded={manualAttendanceOpen} onClick={() => setManualAttendanceOpen((value) => !value)}>
+                      {manualAttendanceOpen ? faceLabels.hideManual() : faceLabels.showManual()}
+                    </ActionButton>
                   </div>
-                  <ActionButton className="mini-secondary min-h-9 shrink-0 px-3 text-xs" aria-expanded={manualAttendanceOpen} onClick={() => setManualAttendanceOpen((value) => !value)}>
-                    {manualAttendanceOpen ? faceLabels.hideManual() : faceLabels.showManual()}
-                  </ActionButton>
-                </div>
-                {manualAttendanceOpen && <form id="mini-attendance-form" className="mt-4 grid gap-3" onSubmit={saveAttendance}>
+                ) : <h2 className="font-bold">{t('Davomat')}</h2>}
+                {(FACE_ID_ENABLED ? manualAttendanceOpen : true) && <form id="mini-attendance-form" className="mt-4 grid gap-3" onSubmit={saveAttendance}>
                   <label className="mini-field"><span>{t('Guruh')}</span><select value={attendanceForm.groupId} onChange={(event) => setAttendanceForm({ ...attendanceForm, groupId: event.target.value, studentId: '' })} required>
                     <option value="">{t('Guruhni tanlang')}</option>
                     {groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -2249,7 +2252,7 @@ export default function MainApp() {
                       <h2 className="font-bold">{student ? (item.groups?.name || t('Guruh')) : (students.find((person) => person.id === item.student_id)?.name || t('O‘quvchi'))}</h2>
                       <p className="mt-1 text-xs text-[var(--mini-muted)]">{formatDate(item.date)} · {item.groups?.name || t('Guruh')}</p>
                       {item.note && <p className="mt-2 text-sm">{item.note}</p>}
-                      <p className="mt-2"><AttendanceSourceTag record={item} labels={faceLabels} /></p>
+                      {FACE_ID_ENABLED ? <p className="mt-2"><AttendanceSourceTag record={item} labels={faceLabels} /></p> : null}
                     </div>
                     <span className="rounded-full bg-[var(--mini-bg)] px-3 py-1 text-xs">
                       {item.status === 'present' ? t('Keldi') : item.status === 'late' ? t('Kechikdi') : t('Kelmagan')}
@@ -2362,7 +2365,7 @@ export default function MainApp() {
                     </div>
                   </fieldset>
                 )}
-                {!editingStudentId && <FaceCapture key={faceCaptureKey} labels={faceLabels} onChange={setFaceShots} disabled={busy} />}
+                {FACE_ID_ENABLED && !editingStudentId && <FaceCapture key={faceCaptureKey} labels={faceLabels} onChange={setFaceShots} disabled={busy} />}
                 <div className="flex flex-wrap gap-2">
                   <ActionButton type="submit" disabled={busy}>{busy ? t('Saqlanmoqda…') : editingStudentId ? t('Saqlash') : t('Qo‘shish')}</ActionButton>
                   {editingStudentId && <ActionButton className="mini-secondary" disabled={busy} onClick={() => { setEditingStudentId(null); setStudentGroupsForm([]); setStudentForm({ name: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true }) }}>{t('Bekor qilish')}</ActionButton>}
@@ -2398,10 +2401,10 @@ export default function MainApp() {
                         {canAccessTable(role, 'payments') && <ActionButton className="mini-secondary min-h-9 px-3 text-xs" onClick={() => openStudentPayments(item)}>{t('To‘lovlar')}</ActionButton>}
                         <ActionButton className="mini-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => revealStudentPassword(item)}>{t('Parolni ko‘rsatish')}</ActionButton>
                         <ActionButton className="mini-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => setStudentPasswordForm({ studentId: item.id, username: item.login || '', password: '' })}>{t('Parolni o‘zgartirish')}</ActionButton>
-                        <ActionButton className="mini-secondary min-h-9 px-3 text-xs" aria-expanded={faceStudentId === item.id} onClick={() => setFaceStudentId((current) => (current === item.id ? null : item.id))}>{faceLabels.addOrUpdate()}</ActionButton>
+                        {FACE_ID_ENABLED && <ActionButton className="mini-secondary min-h-9 px-3 text-xs" aria-expanded={faceStudentId === item.id} onClick={() => setFaceStudentId((current) => (current === item.id ? null : item.id))}>{faceLabels.addOrUpdate()}</ActionButton>}
                         <ActionButton className="mini-danger min-h-9 px-3 text-xs" disabled={busy} onClick={() => confirmRemoveStudent(item)}>{t('O‘chirish')}</ActionButton>
                       </div>
-                      {faceStudentId === item.id && (
+                      {FACE_ID_ENABLED && faceStudentId === item.id && (
                         <div className="mt-3">
                           <FacePhotosPanel key={item.id} studentId={item.id} labels={faceLabels} confirm={confirmFaceAction} />
                         </div>

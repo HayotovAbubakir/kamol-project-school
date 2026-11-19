@@ -17,6 +17,7 @@ import { useDialog } from '../../context/DialogContext'
 import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { isFaceLockedError } from '../../lib/faceApi.js'
+import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
 
 export default function TeacherAttendance() {
   const { user } = useAuth()
@@ -24,7 +25,7 @@ export default function TeacherAttendance() {
   const { t } = useLanguage()
   const { confirm } = useDialog()
   const faceLabels = useSiteFaceLabels()
-  const [manualOpen, setManualOpen] = useState(false)
+  const [manualOpen, setManualOpen] = useState(!FACE_ID_ENABLED)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const groups = useMemo(
@@ -78,7 +79,7 @@ export default function TeacherAttendance() {
       tone: 'danger',
     })
     let overrideFace = false
-    if (record?.source === 'face' && record.checkedInAt) {
+    if (FACE_ID_ENABLED && record?.source === 'face' && record.checkedInAt) {
       if (!(await askOverride())) return
       overrideFace = true
     }
@@ -184,7 +185,7 @@ export default function TeacherAttendance() {
 
         {saveError && <div className="alert alert-error" role="alert">{saveError}</div>}
 
-        {hasLessonToday && students.length > 0 && (
+        {FACE_ID_ENABLED && hasLessonToday && students.length > 0 && (
           <div className="attendance-toolbar-card">
             <div className="attendance-toolbar-top">
               <div className="attendance-toolbar-title">
@@ -219,7 +220,7 @@ export default function TeacherAttendance() {
                     <div className="attendance-phone">
                       {student.phone ? formatPhone(student.phone) : '—'}
                     </div>
-                    {getRecord(student.id) ? <AttendanceSourceTag record={getRecord(student.id)} labels={faceLabels} /> : null}
+                    {FACE_ID_ENABLED && getRecord(student.id) ? <AttendanceSourceTag record={getRecord(student.id)} labels={faceLabels} /> : null}
                     {manualOpen && (
                       <input
                         className="input attendance-note-input"

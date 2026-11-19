@@ -15,8 +15,8 @@ export default function PasswordResetGate() {
   async function submit(event) {
     event.preventDefault()
     setError('')
-    if (password.length < 8) {
-      setError(tr('Yangi parol kamida 8 ta belgidan iborat bo‘lsin.'))
+    if (password.length < 12) {
+      setError(tr('Yangi parol kamida 12 ta belgidan iborat bo‘lsin.'))
       return
     }
     if (password !== confirmation) {
@@ -48,7 +48,7 @@ export default function PasswordResetGate() {
               autoComplete="new-password"
               className="rounded-xl border border-white/15 bg-slate-900 px-4 py-3 text-white outline-none focus:border-blue-400"
               type="password"
-              minLength={8}
+              minLength={12}
               maxLength={128}
               required
               value={password}
@@ -61,7 +61,7 @@ export default function PasswordResetGate() {
               autoComplete="new-password"
               className="rounded-xl border border-white/15 bg-slate-900 px-4 py-3 text-white outline-none focus:border-blue-400"
               type="password"
-              minLength={8}
+              minLength={12}
               maxLength={128}
               required
               value={confirmation}

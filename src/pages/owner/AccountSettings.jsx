@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import GlassPane from '../../components/GlassPane'
 import FaceDevicesSection from '../../components/face/FaceDevicesSection.jsx'
+import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
 import { PageEnter } from '../../components/motion/PageMotion'
 import { useAuth } from '../../context/AuthContext'
 import { useLanguage } from '../../context/LanguageContext'
@@ -147,7 +148,7 @@ export default function OwnerAccountSettings() {
           </form>
         </section>
       </GlassPane>
-      <FaceDevicesSection />
+      {FACE_ID_ENABLED && <FaceDevicesSection />}
     </PageEnter>
   )
 }

@@ -29,6 +29,7 @@ import { currentMonthYear, formatDate, formatMoney, formatPhone, joinPersonName,
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
 import FaceCapture from '../../components/face/FaceCapture.jsx'
 import FacePhotosPanel from '../../components/face/FacePhotosPanel.jsx'
+import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { faceApi } from '../../lib/faceApi.js'
 
@@ -541,12 +542,14 @@ export default function AdminStudents() {
           )
         })()}
 
-        <FacePhotosPanel
-          key={selected.id}
-          studentId={selected.id}
-          labels={faceLabels}
-          confirm={(message) => confirm({ message, confirmLabel: faceLabels.delete(), tone: 'danger' })}
-        />
+        {FACE_ID_ENABLED && (
+          <FacePhotosPanel
+            key={selected.id}
+            studentId={selected.id}
+            labels={faceLabels}
+            confirm={(message) => confirm({ message, confirmLabel: faceLabels.delete(), tone: 'danger' })}
+          />
+        )}
 
         <section className="student-card-section" aria-label={tr('To‘lovlar tarixi')}>
           <h3>{tr('To‘lovlar tarixi')}</h3>
@@ -787,7 +790,7 @@ export default function AdminStudents() {
             </div>
           </section>
 
-          {!editingId && (
+          {FACE_ID_ENABLED && !editingId && (
             <section className="form-section">
               <header className="form-section-head">
                 <strong>{faceLabels.title()}</strong>

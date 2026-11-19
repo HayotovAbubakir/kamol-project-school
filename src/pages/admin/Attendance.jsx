@@ -6,6 +6,7 @@ import { formatDate, todayISO } from '../../lib/utils'
 import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { faceApi } from '../../lib/faceApi.js'
+import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
 
 const STATUS_KEYS = {
   present: 'admin.status.present',
@@ -44,10 +45,12 @@ export default function AdminAttendance() {
           <label htmlFor="attendance-date">{t('common.date')}</label>
           <input id="attendance-date" type="date" className="input" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value || todayISO())} />
         </div>
-        <button type="button" className="btn btn-outline page-toolbar-btn" onClick={finalize} disabled={finalizing}>
-          {faceLabels.finalize()}
-        </button>
-        {finalizeMessage ? <span className="page-toolbar-note" aria-live="polite">{finalizeMessage}</span> : null}
+        {FACE_ID_ENABLED && (
+          <button type="button" className="btn btn-outline page-toolbar-btn" onClick={finalize} disabled={finalizing}>
+            {faceLabels.finalize()}
+          </button>
+        )}
+        {FACE_ID_ENABLED && finalizeMessage ? <span className="page-toolbar-note" aria-live="polite">{finalizeMessage}</span> : null}
       </div>
       <div className="card">
         <div className="table-wrap">
@@ -75,7 +78,7 @@ export default function AdminAttendance() {
                       <td>{group?.name ?? '—'}</td>
                       <td>
                         <Badge tone={tone}>{STATUS_KEYS[record.status] ? t(STATUS_KEYS[record.status]) : record.status}</Badge>
-                        {' '}<AttendanceSourceTag record={record} labels={faceLabels} />
+                        {FACE_ID_ENABLED ? <>{' '}<AttendanceSourceTag record={record} labels={faceLabels} /></> : null}
                       </td>
                       <td>{record.note || '—'}</td>
                       <td>{formatDate(record.markedAt)}</td>
