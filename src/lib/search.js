@@ -52,6 +52,7 @@ export function teacherSearchFields(teacher, users = []) {
   return [
     teacher?.name,
     teacher?.phone,
+    teacher?.subject,
     login?.username,
   ]
 }

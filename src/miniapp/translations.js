@@ -336,6 +336,7 @@ const ROWS = [
   ['Tekshirish', 'Проверить', 'Check'],
   ['Tekshiruv holati', 'Статус проверки', 'Review status'],
   ['Telefon', 'Телефон', 'Phone'],
+  ['Fan', 'Предмет', 'Subject'],
   ['Telefon yo‘q', 'Нет телефона', 'No phone'],
   ['Telegram akkauntingiz ulanmagan. Login va parol bilan kiring.', 'Telegram не привязан. Войдите по логину и паролю.', 'Telegram is not linked. Log in with your username and password.'],
   ['Telegram bot manzilini olib bo‘lmadi.', 'Не удалось получить ссылку на бота.', 'Could not get the bot link.'],

@@ -83,6 +83,7 @@ function mapTeacher(row) {
     id: row.id,
     name: row.name,
     phone: row.phone || '',
+    subject: row.subject || '',
     monthlySalary: Number(row.monthly_salary) || 0,
   }
 }
@@ -334,6 +335,7 @@ export async function addTeacher(payload) {
   const { data, error } = await db.from('teachers').insert({
     name,
     phone,
+    subject: String(payload.subject || '').trim(),
     monthly_salary: salary,
   }).select().single()
   if (error) throw error
@@ -388,6 +390,7 @@ export async function updateTeacher(id, updates) {
   const patch = {}
   if (updates.name != null) patch.name = String(updates.name).trim()
   if (updates.phone != null) patch.phone = normalizePhone(updates.phone)
+  if (updates.subject != null) patch.subject = String(updates.subject).trim()
   if (updates.monthlySalary != null) patch.monthly_salary = Number(updates.monthlySalary)
 
   if (Object.keys(patch).length) {

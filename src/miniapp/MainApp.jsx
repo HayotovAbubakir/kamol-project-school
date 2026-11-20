@@ -354,7 +354,7 @@ export default function MainApp() {
   const [editingStaffId, setEditingStaffId] = useState(null)
   const [staffUsernameAuto, setStaffUsernameAuto] = useState(true)
   const [staffFormOpen, setStaffFormOpen] = useState(false)
-  const [teacherForm, setTeacherForm] = useState({ name: '', phone: '', monthlySalary: '', username: '', password: '', autoUsername: true })
+  const [teacherForm, setTeacherForm] = useState({ name: '', phone: '', subject: '', monthlySalary: '', username: '', password: '', autoUsername: true })
   const [editingTeacherId, setEditingTeacherId] = useState(null)
   const [groupForm, setGroupForm] = useState({ name: '', teacherId: '', monthlyFee: '', schedule: [{ day: '1', startTime: '', endTime: '' }], scheduleReason: '' })
   const [editingGroupId, setEditingGroupId] = useState(null)
@@ -477,6 +477,7 @@ export default function MainApp() {
     const previousPage = pageHistory.current.pop()
     setPage(previousPage || (page === 'detail' ? 'homework' : 'dashboard'))
     document.querySelector('.mini-app-content')?.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0 })
   }, [moreOpen, page])
 
   const refreshSeq = useRef(0)
@@ -1088,6 +1089,7 @@ export default function MainApp() {
           await staffData.update(account.id, {
             name: teacherForm.name,
             phone: teacherForm.phone,
+            subject: teacherForm.subject.trim(),
             role: 'teacher',
             username: teacherForm.username,
             ...(teacherForm.password ? { password: teacherForm.password } : {}),
@@ -1098,6 +1100,7 @@ export default function MainApp() {
           await staffData.create({
             name: teacherForm.name,
             phone: teacherForm.phone,
+            subject: teacherForm.subject.trim(),
             role: 'teacher',
             teacher_id: editingTeacherId,
             username: teacherForm.username,
@@ -1112,6 +1115,7 @@ export default function MainApp() {
         await staffData.create({
           name: teacherForm.name,
           phone: teacherForm.phone,
+          subject: teacherForm.subject.trim(),
           role: 'teacher',
           username: teacherForm.username,
           auto_username: teacherForm.autoUsername,
@@ -1119,7 +1123,7 @@ export default function MainApp() {
           monthly_salary: Number(teacherForm.monthlySalary || 0),
         })
       }
-      setTeacherForm({ name: '', phone: '', monthlySalary: '', username: '', password: '', autoUsername: true })
+      setTeacherForm({ name: '', phone: '', subject: '', monthlySalary: '', username: '', password: '', autoUsername: true })
       setStaffRows(await staffData.list())
       refresh(user, { background: true })
       setNotice(editingTeacherId ? t('O‘qituvchi ma’lumotlari yangilandi.') : t('O‘qituvchi akkaunti yaratildi.'))
@@ -1247,6 +1251,7 @@ export default function MainApp() {
     setTeacherForm({
       name: item.name || '',
       phone: item.phone || '',
+      subject: item.subject || '',
       monthlySalary: String(item.monthlySalary || ''),
       username: account?.username || loginBaseFromName(item.name),
       password: '',
@@ -1559,6 +1564,7 @@ export default function MainApp() {
     }
     // The page scrolls inside .mini-app-content, not the window: a new page must start at its top.
     document.querySelector('.mini-app-content')?.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0 })
   }
 
   const morePages = (role === 'owner'
@@ -1589,14 +1595,12 @@ export default function MainApp() {
         setKeyboardOpen(active instanceof HTMLElement && active.matches('input, textarea, select'))
       }, 100)}
       onTouchStart={(event) => {
-        const content = event.currentTarget.querySelector('.mini-app-content')
-        touchStartY.current = content?.scrollTop === 0 ? event.touches[0].clientY : null
+        touchStartY.current = window.scrollY === 0 ? event.touches[0].clientY : null
       }}
       onTouchEnd={(event) => {
         const start = touchStartY.current
         touchStartY.current = null
-        const content = event.currentTarget.querySelector('.mini-app-content')
-        if (start !== null && event.changedTouches[0].clientY - start > 90 && content?.scrollTop === 0 && user) refresh(user)
+        if (start !== null && event.changedTouches[0].clientY - start > 90 && window.scrollY === 0 && user) refresh(user)
       }}
     >
       <div className="mini-app-content mx-auto w-full max-w-xl" inert={moreOpen}>
@@ -2483,6 +2487,7 @@ export default function MainApp() {
                 <form id="mini-teacher-form" className="mt-3 grid gap-3" onSubmit={saveTeacher}>
                   <label className="mini-field"><span>{t('Ism va familiya')}</span><input value={teacherForm.name} onChange={(event) => setTeacherForm((current) => ({ ...current, name: event.target.value, username: current.autoUsername ? loginBaseFromName(event.target.value) : current.username }))} required /></label>
                   <div className="grid grid-cols-2 gap-2">
+                    <label className="mini-field"><span>{t('Fan')}</span><input value={teacherForm.subject} maxLength={80} onChange={(event) => setTeacherForm({ ...teacherForm, subject: event.target.value })} /></label>
                     <label className="mini-field"><span>{t('Telefon')}</span><input type="tel" value={teacherForm.phone} onChange={(event) => setTeacherForm({ ...teacherForm, phone: event.target.value })} /></label>
                     <label className="mini-field"><span>{t('Oylik maosh')}</span><input type="number" inputMode="numeric" min="0" value={teacherForm.monthlySalary} onChange={(event) => setTeacherForm({ ...teacherForm, monthlySalary: event.target.value })} /></label>
                     <label className="mini-field"><span>{t('Login')}</span><input value={teacherForm.username} autoCapitalize="none" onChange={(event) => setTeacherForm({ ...teacherForm, username: event.target.value, autoUsername: false })} required /></label>
@@ -2490,14 +2495,14 @@ export default function MainApp() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <ActionButton type="submit" disabled={busy}>{busy ? t('Saqlanmoqda…') : editingTeacherId ? t('Saqlash') : t('Qo‘shish')}</ActionButton>
-                    {editingTeacherId && <ActionButton className="mini-secondary" disabled={busy} onClick={() => { setEditingTeacherId(null); setTeacherForm({ name: '', phone: '', monthlySalary: '', username: '', password: '', autoUsername: true }) }}>{t('Bekor qilish')}</ActionButton>}
+                    {editingTeacherId && <ActionButton className="mini-secondary" disabled={busy} onClick={() => { setEditingTeacherId(null); setTeacherForm({ name: '', phone: '', subject: '', monthlySalary: '', username: '', password: '', autoUsername: true }) }}>{t('Bekor qilish')}</ActionButton>}
                   </div>
                 </form>
               )}
               <div className="mt-3">
                 {teachers.map((item) => (
                   <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mini-border)] py-3">
-                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{item.name}</p><p className="text-xs text-[var(--mini-muted)]">{item.phone || '—'}</p></div>
+                    <div className="min-w-0"><p className="truncate text-sm font-semibold">{item.name}</p><p className="text-xs text-[var(--mini-muted)]">{[item.subject, item.phone].filter(Boolean).join(' · ') || '—'}</p></div>
                     {canAccessEndpoint(role, 'staff:manage') && (
                       <div className="flex flex-wrap items-center gap-1">
                         <ActionButton className="mini-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => editTeacher(item)}>{t('Tahrirlash')}</ActionButton>

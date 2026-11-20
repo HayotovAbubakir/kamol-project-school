@@ -34,7 +34,7 @@ const STAFF = new Set(['owner', 'reception'])
 const PASSWORD_ITERATIONS = 100000
 const COLUMNS = {
   profiles: ['id', 'username', 'name', 'role', 'teacher_id', 'student_id', 'telegram_id', 'phone', 'created_at', 'is_active'],
-  teachers: ['id', 'name', 'phone', 'monthly_salary', 'telegram_id', 'created_at'],
+  teachers: ['id', 'name', 'phone', 'subject', 'monthly_salary', 'telegram_id', 'created_at'],
   groups: ['id', 'name', 'teacher_id', 'monthly_fee', 'schedule', 'created_at'],
   students: ['id', 'name', 'phone', 'parent_phone', 'monthly_fee', 'joined_at', 'public_code', 'login', 'telegram_id', 'created_at'],
   telegram_links: ['chat_id', 'student_id', 'linked_at'],
@@ -252,16 +252,19 @@ async function decryptStudentPassword(student, env) {
   return new TextDecoder().decode(plaintext)
 }
 
-async function loginAttemptIdentifiers(env, request, username, telegramId) {
-  const address = request.headers.get('CF-Connecting-IP') || 'unknown'
-  const identifiers = [`ip:${address}`, `login:${normalizeLogin(username)}`]
+async function loginAttemptIdentifiers(env, request, username, telegramId, skipIp = false) {
+  const identifiers = [`login:${normalizeLogin(username)}`]
+  if (!skipIp) {
+    const address = request.headers.get('CF-Connecting-IP') || 'unknown'
+    identifiers.push(`ip:${address}`)
+  }
   if (telegramId) identifiers.push(`telegram:${telegramId}`)
   const key = await hmacKey(env.AUTH_SECRET)
   return Promise.all(identifiers.map(async (identifier) => hex(await crypto.subtle.sign('HMAC', key, encoder.encode(identifier)))))
 }
 
-async function consumeLoginAttempt(env, request, username, telegramId) {
-  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId)
+async function consumeLoginAttempt(env, request, username, telegramId, skipIp = false) {
+  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
   const now = Date.now()
   const attempts = await Promise.all(identifiers.map((identifier) => env.DB.prepare(
     'SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE identifier = ?',
@@ -282,16 +285,16 @@ async function consumeLoginAttempt(env, request, username, telegramId) {
   return allowed
 }
 
-async function clearLoginAttempts(env, request, username, telegramId) {
-  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId)
+async function clearLoginAttempts(env, request, username, telegramId, skipIp = false) {
+  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
   if (identifiers.length) {
     await env.DB.prepare(`DELETE FROM login_attempts WHERE identifier IN (${identifiers.map(() => '?').join(',')})`)
       .bind(...identifiers).run()
   }
 }
 
-async function logLoginFailure(env, request, username, telegramId) {
-  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId)
+async function logLoginFailure(env, request, username, telegramId, skipIp = false) {
+  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
   for (const identifierHash of identifiers) {
     await env.DB.prepare('INSERT INTO auth_failure_events (id, identifier_hash) VALUES (?, ?)')
       .bind(crypto.randomUUID(), identifierHash).run()
@@ -574,6 +577,39 @@ function createWorkerBotDb(env, origin) {
     },
     async getProfileByTelegram(telegramId) {
       const result = await callWorkerBotApi(env, origin, `/api/bot/profile?telegram_id=${encodeURIComponent(telegramId)}`)
+      return result.data
+    },
+    async loginWithPassword(username, password, chatId, telegramId) {
+      const result = await callWorkerBotApi(env, origin, '/api/bot/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          username,
+          password,
+          chat_id: Number(chatId),
+          telegram_id: Number(telegramId),
+        }),
+      })
+      return result.data
+    },
+    async getLoginStep(chatId) {
+      const result = await callWorkerBotApi(env, origin, '/api/bot/login-step', {
+        method: 'POST',
+        body: JSON.stringify({ chat_id: Number(chatId), action: 'get' }),
+      })
+      return result.data
+    },
+    async setLoginStep(chatId, step, username = '') {
+      const result = await callWorkerBotApi(env, origin, '/api/bot/login-step', {
+        method: 'POST',
+        body: JSON.stringify({ chat_id: Number(chatId), action: 'set', step, username }),
+      })
+      return result.data
+    },
+    async clearLoginStep(chatId) {
+      const result = await callWorkerBotApi(env, origin, '/api/bot/login-step', {
+        method: 'POST',
+        body: JSON.stringify({ chat_id: Number(chatId), action: 'clear' }),
+      })
       return result.data
     },
     async getStudentHomework(chatId) {
@@ -1632,6 +1668,7 @@ async function handleStaffAccounts(request, env, actor, pathname) {
       auto_username: z.boolean().optional().default(false),
       password: z.string().min(12).max(128),
       monthly_salary: z.number().finite().min(0).optional().default(0),
+      subject: z.string().trim().max(80).optional().default(''),
       teacher_id: z.string().min(1).max(128).optional(),
     }).strict().safeParse(body)
     if (!parsed.success) return fail('Ism, login, rol yoki parol noto‘g‘ri.', 400)
@@ -1662,10 +1699,10 @@ async function handleStaffAccounts(request, env, actor, pathname) {
     if (teacherId) {
       const exists = await env.DB.prepare('SELECT id FROM teachers WHERE id = ?').bind(teacherId).first()
       statements.push(exists
-        ? env.DB.prepare('UPDATE teachers SET name = ?, phone = ?, monthly_salary = ? WHERE id = ?')
-          .bind(parsed.data.name, parsed.data.phone, parsed.data.monthly_salary, teacherId)
-        : env.DB.prepare(`INSERT INTO teachers (id, name, phone, monthly_salary) VALUES (?, ?, ?, ?)`)
-          .bind(teacherId, parsed.data.name, parsed.data.phone, parsed.data.monthly_salary))
+        ? env.DB.prepare('UPDATE teachers SET name = ?, phone = ?, monthly_salary = ?, subject = ? WHERE id = ?')
+          .bind(parsed.data.name, parsed.data.phone, parsed.data.monthly_salary, parsed.data.subject, teacherId)
+        : env.DB.prepare(`INSERT INTO teachers (id, name, phone, monthly_salary, subject) VALUES (?, ?, ?, ?, ?)`)
+          .bind(teacherId, parsed.data.name, parsed.data.phone, parsed.data.monthly_salary, parsed.data.subject))
     }
     try { await env.DB.batch(statements) } catch (error) {
       if (/unique constraint/i.test(error instanceof Error ? error.message : '')) return fail('Bu login allaqachon band.', 409)
@@ -1687,6 +1724,7 @@ async function handleStaffAccounts(request, env, actor, pathname) {
     password: z.string().min(12).max(128).optional(),
     is_active: z.boolean().optional(),
     monthly_salary: z.number().finite().min(0).optional(),
+    subject: z.string().trim().max(80).optional(),
   }).strict().safeParse(body)
   if (!parsed.success || !Object.keys(parsed.data).length) return fail('Xodim ma’lumoti noto‘g‘ri.', 400)
   const updates = parsed.data
@@ -1707,16 +1745,16 @@ async function handleStaffAccounts(request, env, actor, pathname) {
     teacherId = crypto.randomUUID()
     statements[0] = env.DB.prepare('UPDATE profiles SET username = ?, name = ?, phone = ?, role = ?, teacher_id = ? WHERE id = ?')
       .bind(username, name, phone, nextRole, teacherId, targetId)
-    statements.push(env.DB.prepare('INSERT INTO teachers (id, name, phone, monthly_salary) VALUES (?, ?, ?, ?)')
-      .bind(teacherId, name, phone, updates.monthly_salary || 0))
+    statements.push(env.DB.prepare('INSERT INTO teachers (id, name, phone, monthly_salary, subject) VALUES (?, ?, ?, ?, ?)')
+      .bind(teacherId, name, phone, updates.monthly_salary || 0, updates.subject || ''))
   } else if (nextRole === 'reception') {
     teacherId = null
     statements[0] = env.DB.prepare('UPDATE profiles SET username = ?, name = ?, phone = ?, role = ?, teacher_id = NULL WHERE id = ?')
       .bind(username, name, phone, nextRole, targetId)
   }
-  if (target.teacher_id && (name !== target.name || phone !== target.phone || updates.monthly_salary !== undefined)) {
-    statements.push(env.DB.prepare(`UPDATE teachers SET name = ?, phone = ?, monthly_salary = COALESCE(?, monthly_salary)
-      WHERE id = ?`).bind(name, phone, updates.monthly_salary ?? null, target.teacher_id))
+  if (target.teacher_id && (name !== target.name || phone !== target.phone || updates.monthly_salary !== undefined || updates.subject !== undefined)) {
+    statements.push(env.DB.prepare(`UPDATE teachers SET name = ?, phone = ?, monthly_salary = COALESCE(?, monthly_salary),
+      subject = COALESCE(?, subject) WHERE id = ?`).bind(name, phone, updates.monthly_salary ?? null, updates.subject ?? null, target.teacher_id))
   }
   if (updates.password) {
     const { hash, salt } = await hashPassword(updates.password)
@@ -3041,6 +3079,82 @@ async function handleBot(request, env, pathname) {
       JOIN accounts a ON a.id = p.id WHERE p.telegram_id = ? AND a.is_active = 1`)
       .bind(telegramId).first()
     return json({ data: profile || null })
+  }
+  if (pathname === '/api/bot/login-step' && request.method === 'POST') {
+    const parsed = z.object({
+      chat_id: z.number().int().positive(),
+      action: z.enum(['get', 'set', 'clear']),
+      step: z.enum(['username', 'password']).optional(),
+      username: z.string().max(64).optional(),
+    }).strict().safeParse(await request.json())
+    if (!parsed.success) return fail('Kirish holati noto‘g‘ri.', 400)
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS bot_login_pending (
+      chat_id INTEGER PRIMARY KEY, step TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL)`).run()
+    const now = Date.now()
+    await env.DB.prepare('DELETE FROM bot_login_pending WHERE expires_at < ?').bind(now).run()
+    if (parsed.data.action === 'clear') {
+      await env.DB.prepare('DELETE FROM bot_login_pending WHERE chat_id = ?').bind(parsed.data.chat_id).run()
+      return json({ data: null })
+    }
+    if (parsed.data.action === 'get') {
+      const row = await env.DB.prepare('SELECT step, username FROM bot_login_pending WHERE chat_id = ? AND expires_at >= ?')
+        .bind(parsed.data.chat_id, now).first()
+      return json({ data: row || null })
+    }
+    if (!parsed.data.step) return fail('Kirish holati noto‘g‘ri.', 400)
+    await env.DB.prepare(`INSERT INTO bot_login_pending (chat_id, step, username, expires_at)
+      VALUES (?, ?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET step = excluded.step, username = excluded.username, expires_at = excluded.expires_at`)
+      .bind(parsed.data.chat_id, parsed.data.step, parsed.data.username || '', now + 10 * 60 * 1000).run()
+    return json({ data: true })
+  }
+  if (pathname === '/api/bot/login' && request.method === 'POST') {
+    const parsed = z.object({
+      username: z.string().trim().min(2).max(64),
+      password: z.string().min(6).max(128),
+      chat_id: z.number().int().positive(),
+      telegram_id: z.number().int().positive(),
+    }).strict().safeParse(await request.json())
+    if (!parsed.success) return fail('Login yoki parol noto‘g‘ri.', 401)
+    const login = normalizeLogin(parsed.data.username)
+    const telegramId = parsed.data.telegram_id
+    if (!isValidLogin(login)) return fail('Login yoki parol noto‘g‘ri.', 401)
+    if (!(await consumeLoginAttempt(env, request, login, telegramId, true))) {
+      await logLoginFailure(env, request, login, telegramId, true)
+      return fail('Juda ko‘p urinish. 15 daqiqadan so‘ng qayta urinib ko‘ring.', 429)
+    }
+    const row = await env.DB.prepare(`SELECT p.id, p.username, p.name, p.role, p.teacher_id, p.student_id,
+        a.password_hash, a.password_salt, a.password_iterations, a.is_active
+      FROM profiles p JOIN accounts a ON a.id = p.id WHERE p.username = ? COLLATE NOCASE`)
+      .bind(login).first()
+    const salt = row?.password_salt || '00000000000000000000000000000000'
+    const iterations = row?.password_iterations || PASSWORD_ITERATIONS
+    const hash = await derivePassword(parsed.data.password, salt, iterations)
+    if (!row?.password_hash || !constantTimeEqual(hash, row.password_hash) || !row.is_active) {
+      await logLoginFailure(env, request, login, telegramId, true)
+      return fail('Login yoki parol noto‘g‘ri.', 401)
+    }
+    const taken = await env.DB.prepare('SELECT id FROM profiles WHERE telegram_id = ? AND id != ?')
+      .bind(telegramId, row.id).first()
+    if (taken) return fail('Bu Telegram akkaunti boshqa foydalanuvchiga ulangan.', 409)
+    const statements = [
+      env.DB.prepare('UPDATE profiles SET telegram_id = ? WHERE id = ?').bind(telegramId, row.id),
+    ]
+    if (row.role === 'student' && row.student_id) {
+      statements.push(env.DB.prepare('UPDATE students SET telegram_id = ? WHERE id = ?').bind(telegramId, row.student_id))
+      statements.push(env.DB.prepare(`INSERT INTO telegram_links (chat_id, student_id, linked_at)
+        VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET student_id = excluded.student_id, linked_at = excluded.linked_at`)
+        .bind(parsed.data.chat_id, row.student_id, new Date().toISOString()))
+    }
+    if (row.role === 'teacher' && row.teacher_id) {
+      statements.push(env.DB.prepare('UPDATE teachers SET telegram_id = ? WHERE id = ?').bind(telegramId, row.teacher_id))
+    }
+    try {
+      await env.DB.batch(statements)
+    } catch {
+      return fail('Bu Telegram akkaunti boshqa foydalanuvchiga ulangan.', 409)
+    }
+    await clearLoginAttempts(env, request, login, telegramId, true)
+    return json({ data: { id: row.id, name: row.name, role: row.role, student_id: row.student_id || null } })
   }
   if (pathname === '/api/bot/link') {
     const { chat_id, student_id } = await request.json()

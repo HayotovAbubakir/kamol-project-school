@@ -1,11 +1,9 @@
 import {
-  findStudentByCode,
   getAttendanceForStudent,
   getLinkByChat,
   getMonthPaid,
   getPaymentsForStudent,
   getStudentGroups,
-  linkChatToStudent,
   tashkentMonthYear,
   unlinkChat,
 } from './db.mjs'
@@ -15,7 +13,6 @@ const LEGACY_BTN_UNLINK = LEGACY_BTN.unlink
 import {
   alreadyLinked,
   attendanceText,
-  codeNotFound,
   linkedOk,
   menuText,
   needLink,
@@ -23,7 +20,6 @@ import {
   scheduleText,
   statusText,
   unlinked,
-  welcomeAskCode,
 } from './messages.mjs'
 import { InlineKeyboard } from 'grammy'
 
@@ -248,15 +244,16 @@ async function unlinkCurrentChat(ctx, db) {
   await ctx.reply(unlinked(), removeKeyboard())
 }
 
-async function linkByStudentCode(ctx, db, code, webAppUrl) {
-  const student = await findStudentByCode(db, code)
-  if (!student) {
-    await ctx.reply(codeNotFound(), removeKeyboard())
-    return
-  }
-  await db.clearPendingHomework?.(ctx.chat.id)
-  await linkChatToStudent(db, ctx.chat.id, student.id)
-  await ctx.reply(linkedOk(student), { reply_markup: mainKeyboard(webAppUrl) })
+/** Bitta xabar: birinchi so‘z login, qolgani parol. Parolda bo‘sh joy bo‘lishi mumkin. */
+export function parseLoginMessage(text) {
+  const value = String(text || '').trim()
+  const space = value.search(/\s/)
+  if (space < 2) return null
+  const username = value.slice(0, space).trim()
+  const password = value.slice(space).trim()
+  if (username.length < 2 || !password) return null
+  if (password.length < 6) return { error: 'short' }
+  return { username, password }
 }
 
 export function registerHandlers(bot, db, webAppUrl, token) {
@@ -318,11 +315,7 @@ export function registerHandlers(bot, db, webAppUrl, token) {
         return
       }
       const studentCode = normalizeStudentCode(payload)
-      if (studentCode) {
-        await linkByStudentCode(ctx, db, studentCode, webAppUrl)
-        return
-      }
-      if (payload) {
+      if (payload && !studentCode && !payload.includes(' ')) {
         const staff = payload.startsWith('login_')
         const code = staff ? payload.slice(6) : payload
         const profile = await db.consumeInvite(code, Number(ctx.from.id), staff)
@@ -343,8 +336,9 @@ export function registerHandlers(bot, db, webAppUrl, token) {
         })
         return
       }
-      // O‘quvchi akkaunti ulangan, lekin bu chat ota-ona sifatida bog‘lanmagan: ID so‘raymiz.
-      await ctx.reply(welcomeAskCode(), removeKeyboard())
+      // Login va parol bilan ulanmagan chat.
+      await db.setLoginStep?.(ctx.chat.id, 'username', '')
+      await ctx.reply('Assalomu alaykum! Kamol School boti.\n\nAvval loginni yuboring. Keyin parolni so‘rayman.', removeKeyboard())
     })
   })
 
@@ -356,14 +350,20 @@ export function registerHandlers(bot, db, webAppUrl, token) {
 
     await safeReply(ctx, async () => {
       await setPrivateChatMenuButton(ctx)
-      const code = String(ctx.match || '').trim()
-      if (!code) {
-        await ctx.reply('Foydalanuvchi kodini kiriting: /login KOD')
+      const parsed = parseLoginMessage(String(ctx.match || ''))
+      if (!parsed || parsed.error) {
+        await db.setLoginStep?.(ctx.chat.id, 'username', '')
+        await ctx.reply('Loginni yuboring.', removeKeyboard())
         return
       }
-      const profile = await db.consumeInvite(code, Number(ctx.from.id), true)
-      await ctx.reply(`Kirdingiz: ${roleLabel(profile.role)}. Ilovani oching.`, {
-        reply_markup: keyboardForRole(profile.role, webAppUrl),
+      const profile = await db.loginWithPassword(parsed.username, parsed.password, ctx.chat.id, Number(ctx.from.id))
+      await db.clearLoginStep?.(ctx.chat.id)
+      if (profile.role === 'student') {
+        await ctx.reply(linkedOk(profile), { reply_markup: mainKeyboard(webAppUrl) })
+        return
+      }
+      await ctx.reply(`${profile.name}, ilovani oching.`, {
+        reply_markup: staffKeyboard(webAppUrl),
       })
     })
   })
@@ -585,13 +585,39 @@ export function registerHandlers(bot, db, webAppUrl, token) {
         return
       }
 
-      const code = normalizeStudentCode(text)
-      if (!code) {
-        await ctx.reply(/^ks/i.test(text) ? codeNotFound() : welcomeAskCode(), removeKeyboard())
+      const oneLine = parseLoginMessage(text)
+      if (oneLine && !oneLine.error) {
+        const profile = await db.loginWithPassword(oneLine.username, oneLine.password, chatId, Number(ctx.from.id))
+        await db.clearLoginStep?.(chatId)
+        if (profile.role === 'student') {
+          await ctx.reply(linkedOk(profile), { reply_markup: mainKeyboard(webAppUrl) })
+          return
+        }
+        await ctx.reply(`${profile.name}, ilovani oching.`, { reply_markup: staffKeyboard(webAppUrl) })
         return
       }
-
-      await linkByStudentCode(ctx, db, code, webAppUrl)
+      const pending = typeof db.getLoginStep === 'function' ? await db.getLoginStep(chatId) : null
+      if (pending?.step === 'password' && pending.username) {
+        if (text.length < 6) {
+          await ctx.reply('Parol kamida 6 ta belgi.')
+          return
+        }
+        const profile = await db.loginWithPassword(pending.username, text, chatId, Number(ctx.from.id))
+        await db.clearLoginStep?.(chatId)
+        if (profile.role === 'student') {
+          await ctx.reply(linkedOk(profile), { reply_markup: mainKeyboard(webAppUrl) })
+          return
+        }
+        await ctx.reply(`${profile.name}, ilovani oching.`, { reply_markup: staffKeyboard(webAppUrl) })
+        return
+      }
+      const username = text.trim()
+      if (username.length < 2 || /\s/.test(username)) {
+        await ctx.reply('Loginni yuboring.')
+        return
+      }
+      await db.setLoginStep?.(chatId, 'password', username)
+      await ctx.reply('Parolni yuboring.')
     })
   })
 }

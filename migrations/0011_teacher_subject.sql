@@ -1,0 +1,1 @@
+ALTER TABLE teachers ADD COLUMN subject TEXT NOT NULL DEFAULT '';

@@ -286,12 +286,10 @@ textarea {
 .miniapp {
   position: relative;
   isolation: isolate;
-  overflow-x: clip;
+  overflow: visible;
   display: flex;
-  height: 100svh;
-  min-height: 100svh;
+  min-height: 100%;
   flex-direction: column;
-  overflow: hidden;
 }
 
 .miniapp > .mx-auto {
@@ -301,25 +299,14 @@ textarea {
 .miniapp > .mini-app-content,
 .miniapp > .mx-auto {
   min-height: 0;
-  flex: 1 1 auto;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+  overflow: visible;
 }
 
-.miniapp > .mini-app-content::-webkit-scrollbar,
-.miniapp > .mx-auto::-webkit-scrollbar {
-  display: none;
-}
-
-/* Horizontal padding lives on the scroller so the full-bleed sticky bar fits inside it (no clipped overflow). */
 .miniapp:has(> .mini-app-content) {
   padding-inline: 0;
 }
 
-.miniapp > .mini-app-content {
+.mini-app-content {
   padding-inline: 16px;
   padding-bottom: 16px;
 }

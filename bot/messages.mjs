@@ -45,19 +45,13 @@ export function menuText() {
   return 'Kerakli bo‘limni tanlang.'
 }
 
-export function welcomeAskCode() {
-  return [
-    'Assalomu alaykum! Kamol School boti.',
-    '',
-    'Farzandingizning o‘quvchi ID raqamini yuboring.',
-    'Masalan: KS-A7F2C9',
-  ].join('\n')
+export function welcomeAskLogin() {
+  return 'Avval loginni yuboring. Keyin parolni so‘rayman.'
 }
 
 export function linkedOk(student) {
   return [
     `Bog‘landi: ${student.name}`,
-    `ID: ${student.public_code}`,
     '',
     menuText(),
   ].join('\n')
@@ -66,18 +60,13 @@ export function linkedOk(student) {
 export function alreadyLinked(student) {
   return [
     `Siz allaqachon bog‘langansiz: ${student.name}`,
-    `ID: ${student.public_code}`,
     '',
     menuText(),
   ].join('\n')
 }
 
-export function codeNotFound() {
-  return 'Bunday ID topilmadi. Tekshirib, qayta yuboring. Masalan: KS-A7F2C9'
-}
-
 export function needLink() {
-  return 'Avval o‘quvchi ID raqamini yuboring. Boshlash: /start'
+  return 'Avval loginni yuboring. Boshlash: /start'
 }
 
 export function unlinked() {

@@ -1888,7 +1888,7 @@ html.light .chart-tooltip {
   height: 100%;
 }
 
-/* Master-detail: chap ro‘yxat balandligi o‘ng cardga teng, ortiqcha bo‘lsa scroll */
+/* Master-detail: ro‘yxat o‘z ichida skroll qilmaydi, karta o‘quvchi/o‘qituvchi soniga qarab cho‘ziladi */
 .master-detail {
   display: grid;
   grid-template-columns: minmax(220px, min(34%, 360px)) minmax(0, 1fr);
@@ -1899,31 +1899,28 @@ html.light .chart-tooltip {
 }
 
 .master-list-shell {
-  position: sticky;
-  top: 0;
-  /* Stays in view next to a long detail card instead of scrolling away with it. */
-  max-height: calc(100dvh - 132px);
+  position: relative;
+  top: auto;
+  max-height: none;
   min-width: 0;
-  min-height: 200px;
+  height: auto;
+  min-height: 0;
   border-radius: var(--radius);
   background: var(--glass-bg-strong);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .master-list {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  inset: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 10px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  /* Must chain to the page: "contain" swallowed the wheel once the list hit its end. */
+  overflow: visible;
   overscroll-behavior: auto;
-  scrollbar-width: thin;
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -4766,8 +4763,8 @@ html.nav-drawer-open body::-webkit-scrollbar {
 
   .master-list-shell {
     position: relative;
-    height: min(320px, 42dvh);
-    min-height: 220px;
+    height: auto;
+    min-height: 0;
     max-height: none;
   }
 

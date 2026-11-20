@@ -214,12 +214,14 @@ export function MasterDetail({ list, detail }) {
     if (!shell || !panel) return undefined
 
     const syncHeight = () => {
+      shell.style.height = ''
+      shell.style.maxHeight = ''
       if (window.matchMedia('(max-width: 900px)').matches) {
-        shell.style.height = ''
+        shell.style.minHeight = ''
         return
       }
       const h = Math.ceil(panel.getBoundingClientRect().height)
-      if (h > 0) shell.style.height = `${h}px`
+      shell.style.minHeight = h > 0 ? `${h}px` : ''
     }
 
     syncHeight()

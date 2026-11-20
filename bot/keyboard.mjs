@@ -46,6 +46,6 @@ export const BOT_COMMANDS = [
   { command: 'davomat', description: 'Oxirgi 14 kunlik davomat' },
   { command: 'tolov', description: 'To‘lovlar tarixi' },
   { command: 'savol', description: 'Qabulxonaga savol yuborish' },
-  { command: 'login', description: 'Xodimlar uchun kod bilan kirish' },
+  { command: 'login', description: 'Login va parol bilan kirish' },
   { command: 'unlink', description: 'Bog‘lanishni uzish' },
 ]

@@ -26,7 +26,7 @@ import { staff as staffAccounts } from '../../lib/data/index.js'
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
 import { translate as tr } from '../../i18n/runtime'
 
-const emptyForm = () => ({ firstName: '', lastName: '', phone: '', username: '', password: '', autoUsername: true })
+const emptyForm = () => ({ firstName: '', lastName: '', phone: '', subject: '', username: '', password: '', autoUsername: true })
 
 export default function AdminTeachers() {
   const { data, deleteTeacher } = useData()
@@ -82,6 +82,7 @@ export default function AdminTeachers() {
       firstName,
       lastName,
       phone: teacher.phone || '',
+      subject: teacher.subject || '',
       username: login?.username || '',
       password: '',
       autoUsername: false,
@@ -123,6 +124,7 @@ export default function AdminTeachers() {
       const payload = {
         name: joinPersonName(firstName, lastName),
         phone: form.phone,
+        subject: form.subject.trim(),
       }
       if (editingId) {
         const linked = linkedLogins.find((item) => item.teacherId === editingId)
@@ -210,7 +212,8 @@ export default function AdminTeachers() {
           </button>}
         </div>
 
-        <div className="detail-meta-grid detail-meta-grid-2">
+          <div className="detail-meta-grid detail-meta-grid-2">
+          <div className="detail-meta-item"><span>{t('admin.label.subject')}</span><strong>{selected.subject || '—'}</strong></div>
           <div className="detail-meta-item"><span>{t('admin.label.groups')}</span><strong>{groups.length}</strong></div>
           {canManageStaff && <div className="detail-meta-item"><span>{t('common.login')}</span><strong>{login ? `@${login.username}` : t('admin.teacher.loginUnassigned')}</strong></div>}
         </div>
@@ -288,9 +291,12 @@ export default function AdminTeachers() {
                       active={active}
                       avatar={<Avatar name={teacher.name} size="sm" />}
                       title={teacher.name}
-                      subtitle={teacher.phone ? formatPhone(teacher.phone) : t('admin.student.noPhone')}
+                      subtitle={[teacher.subject, teacher.phone ? formatPhone(teacher.phone) : ''].filter(Boolean).join(' · ') || t('admin.student.noPhone')}
                       badge={<StatusBadge tone="success">{t('admin.teacher.countGroups', { count: groups.length })}</StatusBadge>}
-                      onClick={() => setSelectedId(teacher.id)}
+                      onClick={() => {
+                        setSelectedId(teacher.id)
+                        document.querySelector('.master-detail-panel')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+                      }}
                     />
                   )
                 })
@@ -330,6 +336,10 @@ export default function AdminTeachers() {
                 <label>{t('common.lastName')}</label>
                 <input className="input" value={form.lastName} onChange={(e) => setForm((current) => ({ ...current, lastName: e.target.value, username: current.autoUsername ? loginBaseFromName(joinPersonName(current.firstName, e.target.value)) : current.username }))} required />
               </div>
+            </div>
+            <div className="field">
+              <label>{t('admin.label.subject')}</label>
+              <input className="input" value={form.subject} maxLength={80} onChange={(e) => setForm({ ...form, subject: e.target.value })} />
             </div>
             <div className="field">
               <label>{t('common.phone')}</label>
