@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import AppLoader from '../components/AppLoader'
@@ -17,6 +17,10 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (window.Telegram?.WebApp?.initData) window.location.replace('/miniapp.html')
+  }, [])
 
   if (!ready) {
     return <AppLoader />

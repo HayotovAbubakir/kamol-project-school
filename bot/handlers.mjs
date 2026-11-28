@@ -292,24 +292,8 @@ export function parseLoginMessage(text) {
 export function registerHandlers(bot, db, webAppUrl, token) {
   if (!token) throw new Error('Telegram bot token is required.')
 
-  // O‘quvchi ma’lumotlari (to‘lov, davomat) guruhlarga chiqmasligi uchun bot faqat shaxsiy chatda ishlaydi.
-  if (typeof bot.use === 'function') {
-    bot.use(async (ctx, next) => {
-      const type = ctx.chat?.type
-      if (!type || type === 'private') return next()
-      if (ctx.callbackQuery) {
-        try { await ctx.answerCallbackQuery({ text: 'Bot faqat shaxsiy chatda ishlaydi.' }) } catch { /* ignore */ }
-        return undefined
-      }
-      if (/^\/\w+/.test(String(ctx.message?.text || ''))) {
-        try { await ctx.reply('Bot faqat shaxsiy chatda ishlaydi.') } catch { /* ignore */ }
-      }
-      return undefined
-    })
-  }
-
   async function setPrivateChatMenuButton(ctx) {
-    if (ctx.chat?.type !== 'private' || !webAppUrl) return
+    if (ctx.chat?.type !== 'private' || !webAppUrl || typeof ctx.api?.setChatMenuButton !== 'function') return
     try {
       await ctx.api.setChatMenuButton({
         chat_id: ctx.chat.id,
@@ -323,6 +307,25 @@ export function registerHandlers(bot, db, webAppUrl, token) {
       // Menyu tugmasi deploy skriptida ham o‘rnatiladi; bu xato /start oqimini to‘xtatmasin.
       console.error('setChatMenuButton failed', error instanceof Error ? error.message : String(error))
     }
+  }
+
+  // O‘quvchi ma’lumotlari (to‘lov, davomat) guruhlarga chiqmasligi uchun bot faqat shaxsiy chatda ishlaydi.
+  if (typeof bot.use === 'function') {
+    bot.use(async (ctx, next) => {
+      const type = ctx.chat?.type
+      if (!type || type === 'private') {
+        if (type === 'private') void setPrivateChatMenuButton(ctx)
+        return next()
+      }
+      if (ctx.callbackQuery) {
+        try { await ctx.answerCallbackQuery({ text: 'Bot faqat shaxsiy chatda ishlaydi.' }) } catch { /* ignore */ }
+        return undefined
+      }
+      if (/^\/\w+/.test(String(ctx.message?.text || ''))) {
+        try { await ctx.reply('Bot faqat shaxsiy chatda ishlaydi.') } catch { /* ignore */ }
+      }
+      return undefined
+    })
   }
 
   bot.command('start', async (ctx) => {

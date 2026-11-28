@@ -15,6 +15,7 @@ import {
 import { enqueueHrStudentJob, hrIntegrationEnabled, runHrScheduledTasks } from './hr-yordamchi/index.js'
 import { canAccessEndpoint, canAccessTable as roleCanAccessTable } from '../shared/role-permissions.js'
 import { isValidLogin, loginBaseFromName } from '../shared/account-credentials.js'
+import { isTelegramWebView, shouldOpenMiniAppFromWebsite, telegramMiniAppUrl } from '../shared/telegram-webapp-url.js'
 import {
   findDateScheduleConflict,
   getEffectiveLesson,
@@ -815,7 +816,7 @@ async function getWorkerBot(env, origin) {
     registerHandlers(
       bot,
       createWorkerBotDb(env, origin),
-      env.TELEGRAM_WEBAPP_URL || `${origin}/miniapp.html`,
+      telegramMiniAppUrl(env, origin),
       env.TELEGRAM_BOT_TOKEN,
     )
     botInstances.set(env, bot)
@@ -1604,8 +1605,14 @@ async function loadLoginRow(env, username) {
 async function passwordMatchesAccount(row, password) {
   if (!row?.password_hash || !row.is_active) return false
   const salt = row.password_salt || '00000000000000000000000000000000'
-  const hash = await derivePassword(password, salt, row.password_iterations || PASSWORD_ITERATIONS)
-  return constantTimeEqual(hash, row.password_hash)
+  const iterations = Number(row.password_iterations || PASSWORD_ITERATIONS)
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > PASSWORD_ITERATIONS) return false
+  try {
+    const hash = await derivePassword(password, salt, iterations)
+    return constantTimeEqual(hash, row.password_hash)
+  } catch {
+    return false
+  }
 }
 
 async function telegramLogin(request, env) {
@@ -2693,7 +2700,7 @@ async function notifyTeacherOfSubmission(env, submission, submittedAt) {
     const proof = fileRows.find((file) => file.kind === 'voice' || file.kind === 'video_note')
     const attachmentRows = fileRows.filter((file) => file.kind === 'attachment')
     const bot = await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
-    const appUrl = new URL(env.TELEGRAM_WEBAPP_URL || 'https://localhost/miniapp.html')
+    const appUrl = new URL(telegramMiniAppUrl(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost'))
     appUrl.searchParams.set('review', submission.id)
     const text = buildHomeworkNotificationText({
       studentName: student?.name,
@@ -4314,7 +4321,16 @@ async function processScheduleNotificationOutbox(env) {
 
 async function handleRequest(request, env) {
   const url = new URL(request.url)
-  if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+  if (!url.pathname.startsWith('/api/')) {
+    if (request.method === 'GET' && (url.pathname === '/miniapp' || url.pathname === '/miniapp/')) {
+      return env.ASSETS.fetch(new Request(new URL('/miniapp.html', url.origin), request))
+    }
+    if (request.method === 'GET' && shouldOpenMiniAppFromWebsite(url.pathname)
+      && isTelegramWebView(request.headers.get('user-agent'))) {
+      return Response.redirect(telegramMiniAppUrl(env, url.origin), 302)
+    }
+    return env.ASSETS.fetch(request)
+  }
   if (url.pathname === '/api/health') return json({ ok: true, service: 'kamol-cloudflare-api' })
   if (url.pathname === '/api/telegram/bot-info' && request.method === 'GET') {
     if (env.TELEGRAM_BOT_USERNAME) return json({ bot_username: env.TELEGRAM_BOT_USERNAME })

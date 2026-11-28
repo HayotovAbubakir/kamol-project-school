@@ -931,6 +931,19 @@ describe('D1 worker routes and authentication', () => {
     expect(await login.json()).toEqual({ error: 'Login yoki parol noto‘g‘ri.' })
   })
 
+  it('sends Telegram webviews from the website login into Mini App', async () => {
+    const redirected = await request('/', {
+      headers: { 'User-Agent': 'Mozilla/5.0 Telegram-Android/11.14.1' },
+    })
+    expect(redirected.status).toBe(302)
+    expect(redirected.headers.get('location')).toBe('https://school.test/miniapp.html')
+    const browser = await request('/', { headers: { 'User-Agent': 'Mozilla/5.0 Chrome/120.0.0.0' } })
+    expect(browser.status).toBe(200)
+    expect(await browser.text()).toBe('asset')
+    const miniappAlias = await request('/miniapp')
+    expect(miniappAlias.status).toBe(200)
+  })
+
   it('creates an owner with a PBKDF2 hash that can authenticate', async () => {
     const stored = await env.DB.prepare(`SELECT a.password_hash, a.password_salt, a.password_iterations
       FROM accounts a JOIN profiles p ON p.id = a.id WHERE p.username = 'owner'`).first()

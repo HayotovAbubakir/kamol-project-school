@@ -111,6 +111,20 @@ export function AuthProvider({ children }) {
             return err || new Error(translate('login.error.generic'))
           }
 
+          const initData = typeof window === 'undefined' ? '' : window.Telegram?.WebApp?.initData
+          if (initData) {
+            const auto = await cloudflare.auth.signInWithTelegram()
+            if (!auto.error && auto.data?.user) {
+              window.location.replace('/miniapp.html')
+              return auto.data.user
+            }
+            const viaTelegram = await cloudflare.auth.signInWithTelegramCredentials({ username, password })
+            if (viaTelegram.error) throw failFriendly(viaTelegram.error)
+            if (!viaTelegram.data?.user) throw failFriendly(new Error(translate('login.error.generic')))
+            window.location.replace('/miniapp.html')
+            return viaTelegram.data.user
+          }
+
           const { data, error } = await cloudflare.auth.signInWithPassword({ username, password })
           if (error) throw failFriendly(error)
           if (!data.user) throw failFriendly(new Error(translate('login.error.generic')))

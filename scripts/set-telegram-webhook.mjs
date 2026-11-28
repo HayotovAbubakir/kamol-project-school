@@ -1,4 +1,5 @@
 import { BOT_COMMANDS } from '../bot/keyboard.mjs'
+import { telegramMiniAppUrl } from '../shared/telegram-webapp-url.js'
 
 function required(name) {
   const value = String(process.env[name] || '').trim()
@@ -43,7 +44,7 @@ await telegram('setChatMenuButton', {
   menu_button: {
     type: 'web_app',
     text: 'Ilovani ochish',
-    web_app: { url: process.env.TELEGRAM_WEBAPP_URL || `${baseUrl}/miniapp.html` },
+    web_app: { url: telegramMiniAppUrl(process.env, baseUrl) },
   },
 })
 
