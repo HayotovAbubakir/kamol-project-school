@@ -64,11 +64,12 @@ import FacePhotosPanel from '../components/face/FacePhotosPanel.jsx'
 import { FACE_ID_ENABLED } from '../lib/faceFeature.js'
 import AttendanceSourceTag from '../components/face/AttendanceSourceTag.jsx'
 import TodayAttendancePanel from './screens/TodayAttendancePanel.jsx'
+import StudentFeeCard from './screens/StudentFeeCard.jsx'
 import { loadStudentMiniAppOverview } from './api.js'
 import { buildFaceLabels } from '../components/face/faceLabels.js'
 import { faceApi, isFaceLockedError } from '../lib/faceApi.js'
 import { MINI_LANGUAGES, getMiniLanguage, setMiniLanguage, t } from './i18n.js'
-import { debtorsFor, displayIsoDate, formatDate, isoWeekday, money, monthName, paymentMethodLabel, weekdayLong, weekdayShort } from './format.js'
+import { debtorsFor, displayIsoDate, formatDate, isoWeekday, money, monthName, paidForMonth, paymentMethodLabel, weekdayLong, weekdayShort } from './format.js'
 import { formatTimeOfDay } from '../lib/utils.js'
 
 const roleLabels = {
@@ -318,6 +319,7 @@ export default function MainApp() {
   const [salaryPayments, setSalaryPayments] = useState([])
   const [reports, setReports] = useState([])
   const [payments, setPayments] = useState([])
+  const [monthFee, setMonthFee] = useState(null)
   const [attendance, setAttendance] = useState([])
   const [campusVisits, setCampusVisits] = useState([])
   const [financeSummary, setFinanceSummary] = useState(null)
@@ -455,6 +457,19 @@ export default function MainApp() {
     .filter((item) => item.dayDistance > 0 || item.startMinutes >= currentMinutes)
     .sort((left, right) => left.dayDistance - right.dayDistance || left.startMinutes - right.startMinutes)[0]
   const [currentYear, currentMonth] = tashkentDateRange().to.slice(0, 7).split('-').map(Number)
+  const fallbackFeePaid = paidForMonth(payments, user?.student_id, currentMonth, currentYear)
+  const fallbackFeeExpected = studentGroups.reduce((sum, group) => sum + (Number(group.monthly_fee) || 0), 0)
+  const studentMonthFee = student
+    ? (monthFee && Number(monthFee.month) === currentMonth && Number(monthFee.year) === currentYear
+      ? monthFee
+      : {
+        month: currentMonth,
+        year: currentYear,
+        expected: fallbackFeeExpected,
+        paid: fallbackFeePaid,
+        remaining: Math.max(0, fallbackFeeExpected - fallbackFeePaid),
+      })
+    : null
   // Saytdagi qoida bilan bir xil: oylik = a’zo guruhlar narxi (o‘sha oy narxida), bekor qilinganlar hisoblanmaydi.
   const currentDebtors = debtorsFor(students, groups, payments, currentMonth, currentYear)
   const debtorCount = currentDebtors.length
@@ -509,6 +524,7 @@ export default function MainApp() {
       setAttendance([])
       setCampusVisits([])
       setPayments([])
+      setMonthFee(null)
       setHomeworks([])
       setStudentGroups([])
       setPage('dashboard')
@@ -527,6 +543,7 @@ export default function MainApp() {
       if (values.overview) {
         setHomeworks(values.overview.homeworks)
         setPayments(values.overview.payments)
+        setMonthFee(values.overview.fee || null)
         setAttendance(values.overview.attendance)
         setCampusVisits(values.overview.campus_visits || [])
         setStudentGroups(values.overview.groups || [])
@@ -857,6 +874,8 @@ export default function MainApp() {
           const overview = await loadStudentMiniAppOverview()
           if (active) {
             setAttendance(overview.attendance || [])
+            if (overview.payments) setPayments(overview.payments)
+            if (overview.fee) setMonthFee(overview.fee)
             if (overview.groups?.length) setStudentGroups(overview.groups)
           }
         } else {
@@ -1761,6 +1780,9 @@ export default function MainApp() {
           <section className="mt-5 grid gap-3">
             {student && (
               <>
+                {studentMonthFee?.remaining > 0 && (
+                  <StudentFeeCard fee={studentMonthFee} onOpen={() => navTo('payments')} />
+                )}
                 <StatTile
                   label={t('Keyingi dars')}
                   value={nextLesson ? nextLesson.groupName : '—'}
@@ -1776,7 +1798,13 @@ export default function MainApp() {
                 <div className="grid grid-cols-2 gap-3">
                   <StatTile label={t('Yangi vazifalar')} value={homeworks.filter((task) => !task.submission).length} onClick={() => navTo('homework')} />
                   <StatTile label={t('Shu oy topshirilgan')} value={thisMonthSubmissions.length} onClick={() => navTo('homework')} />
-                  <StatTile label={t('Shu oy to‘langan')} value={money(payments.filter((item) => !item.voided_at && Number(item.month) === currentMonth && Number(item.year) === currentYear).reduce((sum, item) => sum + Number(item.amount || 0), 0))} onClick={() => navTo('payments')} />
+                  <StatTile
+                    label={studentMonthFee?.remaining > 0 ? t('Shu oy qarz') : t('Shu oy to‘langan')}
+                    value={money(studentMonthFee?.remaining > 0 ? studentMonthFee.remaining : (studentMonthFee?.paid || 0))}
+                    sub={studentMonthFee?.remaining > 0 ? `${t('To‘langan')} ${money(studentMonthFee.paid)}` : ''}
+                    tone={studentMonthFee?.remaining > 0 ? 'text-rose-400' : ''}
+                    onClick={() => navTo('payments')}
+                  />
                   <StatTile label={t('Shu oy kelmagan')} value={attendance.filter((item) => item.status === 'absent' && String(item.date).slice(0, 7) === scheduleToday.slice(0, 7)).length} onClick={() => navTo('attendance')} />
                 </div>
               </>
@@ -2219,6 +2247,7 @@ export default function MainApp() {
 
         {page === 'payments' && (
           <section className="mt-5 grid gap-3">
+            {student && <StudentFeeCard fee={studentMonthFee} />}
             {canAccessTable(role, 'payments', 'insert') && (
               <PaymentForm
                 students={students}

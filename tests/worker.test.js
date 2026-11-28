@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Miniflare } from 'miniflare'
-import worker, { buildHomeworkNotificationText, canAccessTable, expireHomeworkDrafts } from '../worker/index.js'
+import worker, { buildHomeworkNotificationText, canAccessTable, expireHomeworkDrafts, sendFeeReminders } from '../worker/index.js'
 import { calculateFinanceSummary, validateGroupSchedule } from '../worker/domain.js'
 import { hashInviteCode } from '../worker/telegram-auth.js'
 import {
@@ -123,6 +123,8 @@ beforeAll(async () => {
     'CREATE TABLE telegram_invites (code_hash TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id), created_by TEXT NOT NULL REFERENCES profiles(id), expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE bot_pending_homework (chat_id INTEGER PRIMARY KEY, homework_id TEXT NOT NULL, expires_at INTEGER NOT NULL)',
     'CREATE TABLE payments (id TEXT PRIMARY KEY, student_id TEXT, student_name TEXT NOT NULL DEFAULT \'\', amount REAL NOT NULL, month INTEGER NOT NULL, year INTEGER NOT NULL, paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, method TEXT NOT NULL DEFAULT \'cash\', note TEXT NOT NULL DEFAULT \'\', voided_at TEXT, voided_by TEXT, void_reason TEXT NOT NULL DEFAULT \'\', updated_at TEXT, updated_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE TABLE group_fee_history (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, monthly_fee REAL NOT NULL DEFAULT 0, valid_from TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (group_id, valid_from))',
+    'CREATE TABLE fee_reminders (student_id TEXT NOT NULL, year INTEGER NOT NULL, month INTEGER NOT NULL, remaining REAL NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0, sent_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (student_id, year, month))',
     'CREATE TABLE payment_audit (id TEXT PRIMARY KEY, payment_id TEXT NOT NULL, action TEXT NOT NULL, actor_id TEXT, actor_name TEXT NOT NULL DEFAULT \'\', reason TEXT NOT NULL DEFAULT \'\', old_data TEXT NOT NULL DEFAULT \'{}\', new_data TEXT NOT NULL DEFAULT \'{}\', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE salary_payments (id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL, amount REAL NOT NULL, paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE schedule_versions (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, valid_from TEXT NOT NULL, valid_to TEXT, schedule TEXT NOT NULL, change_id TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
@@ -2300,5 +2302,33 @@ describe('batched bootstrap reads', () => {
     expect((await bootstrap(owner.access_token, { queries: { teachers: { table: 'teachers' } }, extra: true })).status).toBe(400)
     const many = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`q${index}`, { table: 'teachers' }]))
     expect((await bootstrap(owner.access_token, { queries: many })).status).toBe(400)
+  })
+})
+
+describe('monthly fee reminders', () => {
+  it('notifies a linked debtor once for the current month', async () => {
+    const studentId = 'fee-student'
+    const groupId = 'fee-group'
+    await env.DB.prepare('INSERT INTO students (id, name, joined_at) VALUES (?, ?, ?)')
+      .bind(studentId, 'Fee Student', '2026-01-01').run()
+    await env.DB.prepare('INSERT INTO groups (id, name, monthly_fee) VALUES (?, ?, ?)')
+      .bind(groupId, 'Fee Group', 500000).run()
+    await env.DB.prepare('INSERT INTO group_students (group_id, student_id) VALUES (?, ?)')
+      .bind(groupId, studentId).run()
+    await env.DB.prepare('INSERT INTO telegram_links (chat_id, student_id) VALUES (?, ?)')
+      .bind(55501, studentId).run()
+    const delivered = []
+    const deliver = async (chatId, text) => {
+      delivered.push({ chatId, text })
+      return true
+    }
+    const first = await sendFeeReminders(env, { now: new Date('2026-11-28T12:00:00+05:00'), deliver })
+    expect(first.sent).toBeGreaterThanOrEqual(1)
+    expect(delivered.some((item) => item.chatId === 55501 && /Fee Student/.test(item.text) && /Qarz/.test(item.text))).toBe(true)
+    const before = delivered.length
+    const second = await sendFeeReminders(env, { now: new Date('2026-11-28T12:01:00+05:00'), deliver })
+    expect(second.sent).toBe(0)
+    expect(delivered.filter((item) => item.chatId === 55501)).toHaveLength(1)
+    expect(delivered.length).toBe(before)
   })
 })

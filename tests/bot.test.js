@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeStudentCode, registerHandlers, splitTelegramText } from '../bot/handlers.mjs'
 import { BTN, keyboardForRole } from '../bot/keyboard.mjs'
-import { paymentsText, scheduleText } from '../bot/messages.mjs'
+import { feeReminderText, paymentsText, scheduleText } from '../bot/messages.mjs'
 
 const dbMocks = vi.hoisted(() => ({
   getLinkByChat: vi.fn(),
@@ -179,6 +179,22 @@ describe('Telegram bot message texts', () => {
     expect(text).toContain('Dushanba · 15:00–16:30 · Starter01')
     expect(text).toContain('Chorshanba · 15:00–16:30 · Starter01')
     expect(text.match(/Dushanba · 15:00/g)).toHaveLength(1)
+  })
+
+  it('reminds about unpaid monthly fees', () => {
+    const text = feeReminderText({
+      studentName: 'Abubakir Hayotov',
+      month: 11,
+      year: 2026,
+      expected: 1_200_000,
+      paid: 0,
+      remaining: 1_200_000,
+      groups: [{ name: 'Starter01', monthly_fee: 1_200_000 }],
+    })
+    expect(text).toContain('Oylik to‘lov eslatmasi')
+    expect(text).toContain('Qarz: ')
+    expect(text).toContain('Starter01')
+    expect(text).toContain('Noyabr')
   })
 
   it('shows a moved lesson on its original day', () => {

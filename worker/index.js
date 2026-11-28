@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { Bot } from 'grammy'
 import { registerHandlers, splitTelegramText } from '../bot/handlers.mjs'
 import { attendancePush, paymentPush } from '../bot/messages.mjs'
+import { monthFeeForStudent, sendFeeReminders, tashkentFeeMonth } from './fee-reminders.js'
 import { calculateFinanceSummary, validateGroupSchedule } from './domain.js'
 import { hashInviteCode, verifyTelegramInitData } from './telegram-auth.js'
 import {
@@ -97,6 +98,20 @@ function json(data, status = 200) {
     },
   })
 }
+
+async function sendMonthlyFeeReminders(env) {
+  if (!env.TELEGRAM_BOT_TOKEN) return
+  try {
+    const bot = await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
+    await sendFeeReminders(env, {
+      deliver: (chatId, text) => deliverTelegram(bot, chatId, text, { throwTransient: true }),
+    })
+  } catch (error) {
+    console.error('Fee reminders failed', error instanceof Error ? error.name : 'UnknownError')
+  }
+}
+
+export { sendFeeReminders }
 
 export function canAccessTable(profile, table, action) {
   return roleCanAccessTable(profile?.role, table, action)
@@ -2799,11 +2814,25 @@ async function getStudentMiniAppOverview(request, env, profile) {
       WHERE a.student_id = ? ORDER BY a.date DESC LIMIT 100`).bind(profile.student_id).all(),
     env.DB.prepare(`SELECT id, student_id, date, checked_in_at, checked_out_at, source
       FROM campus_visits WHERE student_id = ? ORDER BY date DESC LIMIT 100`).bind(profile.student_id).all(),
-    env.DB.prepare(`SELECT g.id, g.name, g.teacher_id, g.schedule
+    env.DB.prepare(`SELECT g.id, g.name, g.teacher_id, g.schedule, g.monthly_fee
       FROM groups g JOIN group_students gs ON gs.group_id = g.id
       WHERE gs.student_id = ? ORDER BY g.name`).bind(profile.student_id).all(),
   ])
-  const scheduleState = await loadScheduleState(env, (groupRows.results || []).map((group) => group.id))
+  const overviewGroups = groupRows.results || []
+  const groupIds = overviewGroups.map((group) => group.id)
+  const historyRows = groupIds.length
+    ? await env.DB.prepare(`SELECT group_id, monthly_fee, valid_from FROM group_fee_history
+        WHERE group_id IN (${groupIds.map(() => '?').join(', ')})`).bind(...groupIds).all()
+    : { results: [] }
+  const { year, month } = tashkentFeeMonth()
+  const fee = monthFeeForStudent({
+    groups: overviewGroups,
+    history: historyRows.results || [],
+    payments: paymentRows.results || [],
+    month,
+    year,
+  })
+  const scheduleState = await loadScheduleState(env, groupIds)
   return json({
     data: {
       homeworks,
@@ -2813,7 +2842,8 @@ async function getStudentMiniAppOverview(request, env, profile) {
         groups: { name: group_name },
       })),
       campus_visits: visitRows.results || [],
-      groups: (groupRows.results || []).map((group) => ({
+      fee,
+      groups: overviewGroups.map((group) => ({
         ...group,
         schedule: JSON.parse(group.schedule || '[]'),
         scheduleVersions: scheduleState.versions.filter((version) => version.group_id === group.id),
@@ -4550,6 +4580,7 @@ export default {
       processScheduleNotificationOutbox(env),
       finalizeFaceAbsences(env),
       runHrScheduledTasks(env),
+      sendMonthlyFeeReminders(env),
     ]).catch((error) => {
       console.error('Scheduled tasks failed', error instanceof Error ? error.name : 'UnknownError')
     }))

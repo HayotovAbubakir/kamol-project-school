@@ -188,3 +188,22 @@ export function paymentPush({ studentName, amount, month, year }) {
     `${monthLabel(month)} ${year}`,
   ].join('\n')
 }
+
+export function feeReminderText({ studentName, groups = [], expected, paid, remaining, month, year }) {
+  const groupLines = groups.filter((group) => Number(group.monthly_fee) > 0).length
+    ? groups.filter((group) => Number(group.monthly_fee) > 0)
+      .map((group) => `• ${group.name} — ${formatMoney(group.monthly_fee)}`).join('\n')
+    : '• Guruh yo‘q'
+  return [
+    'Oylik to‘lov eslatmasi',
+    `${studentName} · ${monthLabel(month)} ${year}`,
+    '',
+    groupLines,
+    '',
+    `Kerak: ${formatMoney(expected)}`,
+    `To‘langan: ${formatMoney(paid)}`,
+    `Qarz: ${formatMoney(remaining)}`,
+    '',
+    'To‘lovni qabulxonaga amalga oshiring.',
+  ].join('\n')
+}
