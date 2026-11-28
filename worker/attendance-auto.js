@@ -111,7 +111,7 @@ async function upsertCheckInRow(env, { studentId, groupId, date, source, checked
 export async function applyAutoCheckIn(env, studentId, scannedAt, source) {
   const clock = tashkentClock(scannedAt)
   const checkedIn = scannedAt.toISOString()
-  const { lessons, primaryGroupId } = await lessonsForStudentDay(env, studentId, clock.date)
+  const { lessons } = await lessonsForStudentDay(env, studentId, clock.date)
   const outcomes = []
   for (const lesson of lessons) {
     const decision = lessonScanContext(clock.minutes, lesson)
@@ -126,9 +126,29 @@ export async function applyAutoCheckIn(env, studentId, scannedAt, source) {
     }))
   }
   if (!outcomes.length) {
-    return primaryGroupId ? 'no_lesson_day' : 'no_group'
+    return upsertCampusVisit(env, { studentId, date: clock.date, source, checkedIn })
   }
   return outcomes.join(',')
+}
+
+export async function upsertCampusVisit(env, { studentId, date, source, checkedIn = null, checkedOut = null }) {
+  const existing = await env.DB.prepare('SELECT * FROM campus_visits WHERE student_id = ? AND date = ?')
+    .bind(studentId, date).first()
+  if (!existing) {
+    await env.DB.prepare(`INSERT INTO campus_visits (id, student_id, date, checked_in_at, checked_out_at, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(crypto.randomUUID(), studentId, date, checkedIn, checkedOut, source, new Date().toISOString()).run()
+    return checkedOut && !checkedIn ? 'campus_visit_out' : 'campus_visit'
+  }
+  const nextIn = existing.checked_in_at && checkedIn
+    ? (existing.checked_in_at <= checkedIn ? existing.checked_in_at : checkedIn)
+    : (existing.checked_in_at || checkedIn)
+  const nextOut = existing.checked_out_at && checkedOut
+    ? (existing.checked_out_at >= checkedOut ? existing.checked_out_at : checkedOut)
+    : (existing.checked_out_at || checkedOut)
+  await env.DB.prepare('UPDATE campus_visits SET checked_in_at = ?, checked_out_at = ?, source = ? WHERE id = ?')
+    .bind(nextIn, nextOut, source || existing.source, existing.id).run()
+  return checkedOut ? 'campus_visit_out' : 'campus_visit'
 }
 
 /** Shu guruhda berilgan kunda jadvalda dars bormi (bekor qilingan slotlarsiz). */
@@ -139,13 +159,20 @@ export async function groupHasLessonOnDate(env, groupId, date) {
 
 /** Dars kuni bo‘lmagan kunlarga xato tushgan face/hr «keldi» yozuvlarini olib tashlaydi. */
 export async function pruneAttendanceWithoutScheduledLesson(env, limit = 50) {
-  const { results } = await env.DB.prepare(`SELECT id, student_id, group_id, date, source FROM attendance
+  const { results } = await env.DB.prepare(`SELECT id, student_id, group_id, date, source, checked_in_at, checked_out_at FROM attendance
     WHERE source IN ('face', 'hr') AND status IN ('present', 'late')
     ORDER BY date DESC, marked_at DESC LIMIT ?`).bind(limit).all()
   let removed = 0
   for (const row of results || []) {
     const hasLesson = await groupHasLessonOnDate(env, row.group_id, row.date)
     if (!hasLesson) {
+      await upsertCampusVisit(env, {
+        studentId: row.student_id,
+        date: row.date,
+        source: row.source,
+        checkedIn: row.checked_in_at,
+        checkedOut: row.checked_out_at,
+      })
       await env.DB.prepare('DELETE FROM attendance WHERE id = ? AND source IN (\'face\', \'hr\')').bind(row.id).run()
       removed += 1
     }
@@ -157,9 +184,9 @@ export async function pruneAttendanceWithoutScheduledLesson(env, limit = 50) {
 export async function applyAutoCheckOut(env, studentId, scannedAt, source = 'hr') {
   const clock = tashkentClock(scannedAt)
   const checkedOut = scannedAt.toISOString()
-  const { lessons, primaryGroupId } = await lessonsForStudentDay(env, studentId, clock.date)
+  const { lessons } = await lessonsForStudentDay(env, studentId, clock.date)
   if (!lessons.length) {
-    return primaryGroupId ? 'no_lesson_day' : 'no_group'
+    return upsertCampusVisit(env, { studentId, date: clock.date, source, checkedOut })
   }
   const targets = lessons
   const outcomes = []

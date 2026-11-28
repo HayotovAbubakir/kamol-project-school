@@ -99,6 +99,32 @@ export function attendanceMonthText(rows, year, month) {
   return [`Davomat · ${title}`, '', ...lines].join('\n')
 }
 
+function visitClock(iso) {
+  if (!iso) return ''
+  return new Intl.DateTimeFormat('uz-UZ', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Asia/Tashkent',
+  }).format(new Date(iso))
+}
+
+export function campusVisitsMonthText(rows, year, month) {
+  const title = `${String(month).padStart(2, '0')}.${year}`
+  if (!rows.length) {
+    return `Tashriflar · ${title}\n\nDars bo‘lmagan kunlarda maktabga kelish yo‘q.`
+  }
+  const lines = rows.map((row) => {
+    const arrived = visitClock(row.checked_in_at || row.checkedInAt)
+    const left = visitClock(row.checked_out_at || row.checkedOutAt)
+    const parts = []
+    if (arrived) parts.push(`keldi ${arrived}`)
+    if (left) parts.push(`ketdi ${left}`)
+    return `${formatDateOnly(row.date)} — ${parts.join(' · ') || 'tashrif'}`
+  })
+  return [`Tashriflar · ${title}`, 'Dars bo‘lmagan kunlardagi kelish-ketish.', '', ...lines].join('\n')
+}
+
 export function scheduleText(rows) {
   if (!rows.length) return 'Yaqin 14 kunda dars yo‘q.'
   const weekdays = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba']

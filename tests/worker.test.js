@@ -97,6 +97,7 @@ beforeAll(async () => {
     'CREATE TABLE students (id TEXT PRIMARY KEY, name TEXT NOT NULL, patronymic TEXT NOT NULL DEFAULT \'\', phone TEXT NOT NULL DEFAULT \'\', parent_phone TEXT NOT NULL DEFAULT \'\', monthly_fee REAL NOT NULL DEFAULT 0, joined_at TEXT NOT NULL DEFAULT (date(\'now\')), public_code TEXT UNIQUE, login TEXT UNIQUE COLLATE NOCASE, auth_user_id TEXT, telegram_id INTEGER, password_ciphertext TEXT, password_iv TEXT, hr_employee_id TEXT, hr_sync_status TEXT NOT NULL DEFAULT \'idle\', hr_synced_at TEXT, hr_sync_error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE teachers (id TEXT PRIMARY KEY, name TEXT NOT NULL, patronymic TEXT NOT NULL DEFAULT \'\', phone TEXT NOT NULL DEFAULT \'\', subject TEXT NOT NULL DEFAULT \'\', monthly_salary REAL NOT NULL DEFAULT 0, telegram_id INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     "CREATE TABLE attendance (id TEXT PRIMARY KEY, student_id TEXT NOT NULL, group_id TEXT NOT NULL, date TEXT NOT NULL DEFAULT (date('now')), status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', marked_by TEXT, marked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, source TEXT NOT NULL DEFAULT 'manual', checked_in_at TEXT, checked_out_at TEXT, late_minutes INTEGER, UNIQUE (student_id, group_id, date))",
+    "CREATE TABLE campus_visits (id TEXT PRIMARY KEY, student_id TEXT NOT NULL, date TEXT NOT NULL, checked_in_at TEXT, checked_out_at TEXT, source TEXT NOT NULL DEFAULT 'hr', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (student_id, date))",
     "CREATE TABLE student_faces (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE, r2_key TEXT NOT NULL UNIQUE, angle TEXT NOT NULL CHECK (angle IN ('front', 'left', 'right')), size_bytes INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (student_id, angle))",
     'CREATE TABLE face_people (student_id TEXT PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE, employee_no INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     "CREATE TABLE face_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, serial TEXT NOT NULL DEFAULT '', token_hash TEXT NOT NULL UNIQUE, is_active INTEGER NOT NULL DEFAULT 1, last_seen_at TEXT, last_event_at TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
@@ -298,7 +299,7 @@ describe('server permission rules', () => {
   it('covers every role, table, and operation in the permission matrix', () => {
     const roles = [...ROLES]
     const tables = ['profiles', 'teachers', 'groups', 'students', 'telegram_links', 'group_students',
-      'payments', 'salary_payments', 'expenses', 'attendance', 'staff_codes',
+      'payments', 'salary_payments', 'expenses', 'attendance', 'campus_visits', 'staff_codes',
       'homework', 'homework_submissions', 'monthly_homework_report', 'payment_audit', 'homework_review_history']
     const actions = ['select', 'insert', 'upsert', 'update', 'delete']
     for (const role of roles) {

@@ -69,6 +69,7 @@ import { buildFaceLabels } from '../components/face/faceLabels.js'
 import { faceApi, isFaceLockedError } from '../lib/faceApi.js'
 import { MINI_LANGUAGES, getMiniLanguage, setMiniLanguage, t } from './i18n.js'
 import { debtorsFor, displayIsoDate, formatDate, money, monthName, paymentMethodLabel, weekdayShort } from './format.js'
+import { formatTimeOfDay } from '../lib/utils.js'
 
 const roleLabels = {
   student: 'O‘quvchi',
@@ -318,6 +319,7 @@ export default function MainApp() {
   const [reports, setReports] = useState([])
   const [payments, setPayments] = useState([])
   const [attendance, setAttendance] = useState([])
+  const [campusVisits, setCampusVisits] = useState([])
   const [financeSummary, setFinanceSummary] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -505,6 +507,7 @@ export default function MainApp() {
       if ('staffRows' in cleared) setStaffRows(cleared.staffRows)
       if ('financeSummary' in cleared) setFinanceSummary(cleared.financeSummary)
       setAttendance([])
+      setCampusVisits([])
       setPayments([])
       setHomeworks([])
       setStudentGroups([])
@@ -525,6 +528,7 @@ export default function MainApp() {
         setHomeworks(values.overview.homeworks)
         setPayments(values.overview.payments)
         setAttendance(values.overview.attendance)
+        setCampusVisits(values.overview.campus_visits || [])
         setStudentGroups(values.overview.groups || [])
       }
       if ('homeworks' in values) setHomeworks(values.homeworks)
@@ -2399,6 +2403,25 @@ export default function MainApp() {
               ))}
               {!(teacher ? visibleAttendance : attendance).length && !loading && <Panel>{t('Davomat yozuvlari topilmadi.')}</Panel>}
             </div>
+            {student ? (
+              <div className="mt-4 grid gap-3">
+                <Panel>
+                  <h2 className="font-bold">{t('Tashriflar')}</h2>
+                  <p className="mt-1 text-sm text-[var(--mini-muted)]">{t('Dars bo‘lmagan kunlarda maktabga kelish-ketish.')}</p>
+                </Panel>
+                {campusVisits.map((item) => (
+                  <Panel key={item.id}>
+                    <h2 className="font-bold">{formatDate(item.date)}</h2>
+                    <p className="mt-1 text-xs text-[var(--mini-muted)]">
+                      {item.checked_in_at ? `${t('Keldi')} ${formatTimeOfDay(item.checked_in_at)}` : ''}
+                      {item.checked_in_at && item.checked_out_at ? ' · ' : ''}
+                      {item.checked_out_at ? `${t('Ketdi')} ${formatTimeOfDay(item.checked_out_at)}` : ''}
+                    </p>
+                  </Panel>
+                ))}
+                {!campusVisits.length && !loading && <Panel>{t('Bu oyda tashrif yo‘q.')}</Panel>}
+              </div>
+            ) : null}
           </section>
         )}
 

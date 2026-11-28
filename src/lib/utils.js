@@ -56,6 +56,18 @@ export function formatMoney(amount) {
   return `${new Intl.NumberFormat(getRuntimeLocale()).format(amount)} ${translate('domain.currencySuffix')}`
 }
 
+export function formatTimeOfDay(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString(getRuntimeLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: SCHOOL_TIME_ZONE,
+  })
+}
+
 export function formatDate(dateStr) {
   if (!dateStr) return '—'
   const parts = dateParts(dateStr)

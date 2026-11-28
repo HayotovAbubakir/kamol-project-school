@@ -1,5 +1,6 @@
 import {
   getAttendanceForStudentMonth,
+  getCampusVisitsForStudentMonth,
   getLinkByChat,
   getMonthPaid,
   getPaymentsForStudent,
@@ -11,8 +12,7 @@ import {
   attendanceYears,
   buildMonthKeyboard,
   buildYearKeyboard,
-  parseDavomatMonthCallback,
-  parseDavomatYearCallback,
+  parseMonthPickerCallback,
 } from './davomat.mjs'
 import { BTN, LEGACY_BTN, keyboardForRole, mainKeyboard, removeKeyboard, staffKeyboard } from './keyboard.mjs'
 
@@ -20,6 +20,7 @@ const LEGACY_BTN_UNLINK = LEGACY_BTN.unlink
 import {
   alreadyLinked,
   attendanceMonthText,
+  campusVisitsMonthText,
   linkedOk,
   menuText,
   needLink,
@@ -223,24 +224,38 @@ async function replyHolat(ctx, db, student, webAppUrl) {
   )
 }
 
-async function promptDavomatPicker(ctx, db, student, webAppUrl) {
+function pickerKindLabel(kind) {
+  return kind === 'tashrif' ? 'tashriflarni' : 'davomatni'
+}
+
+async function promptMonthPicker(ctx, db, student, webAppUrl, kind = 'davomat') {
   const joinedAt = student.joined_at || student.joinedAt || ''
   const years = attendanceYears(joinedAt)
   if (years.length > 1) {
-    await ctx.reply('Qaysi yil bo‘yicha davomatni ko‘rasiz?', {
-      reply_markup: buildYearKeyboard(years),
+    await ctx.reply(`Qaysi yil bo‘yicha ${pickerKindLabel(kind)} ko‘rasiz?`, {
+      reply_markup: buildYearKeyboard(years, { prefix: kind }),
     })
     return
   }
   const [year] = years
   await ctx.reply(`Qaysi oy? (${year}-yil)`, {
-    reply_markup: buildMonthKeyboard(year, joinedAt, { showBack: false }),
+    reply_markup: buildMonthKeyboard(year, joinedAt, { showBack: false, prefix: kind }),
   })
 }
 
 async function sendDavomatMonth(ctx, db, student, webAppUrl, year, month) {
   const rows = await getAttendanceForStudentMonth(db, student.id, year, month)
   const chunks = splitTelegramText(attendanceMonthText(rows, year, month))
+  for (const [index, chunk] of chunks.entries()) {
+    await ctx.reply(chunk, index === chunks.length - 1
+      ? { reply_markup: mainKeyboard(webAppUrl) }
+      : undefined)
+  }
+}
+
+async function sendTashrifMonth(ctx, db, student, webAppUrl, year, month) {
+  const rows = await getCampusVisitsForStudentMonth(db, student.id, year, month)
+  const chunks = splitTelegramText(campusVisitsMonthText(rows, year, month))
   for (const [index, chunk] of chunks.entries()) {
     await ctx.reply(chunk, index === chunks.length - 1
       ? { reply_markup: mainKeyboard(webAppUrl) }
@@ -431,35 +446,40 @@ export function registerHandlers(bot, db, webAppUrl, token) {
     })
   })
 
-  bot.callbackQuery(/^davomat:(y:\d{4}|m:\d{4}-\d{2}|back)$/, async (ctx) => {
+  bot.callbackQuery(/^(davomat|tashrif):(y:\d{4}|m:\d{4}-\d{2}|back)$/, async (ctx) => {
     await safeReply(ctx, async () => {
       const student = await requireStudent(db, ctx.chat.id, ctx, webAppUrl)
       if (!student) return
-      const data = ctx.callbackQuery?.data || ''
-      const joinedAt = student.joined_at || student.joinedAt || ''
-      if (data === 'davomat:back') {
-        const years = attendanceYears(joinedAt)
-        await ctx.answerCallbackQuery()
-        await ctx.editMessageText('Qaysi yil bo‘yicha davomatni ko‘rasiz?', {
-          reply_markup: buildYearKeyboard(years),
-        })
-        return
-      }
-      const year = parseDavomatYearCallback(data)
-      if (year) {
-        await ctx.answerCallbackQuery({ text: `${year}-yil` })
-        await ctx.editMessageText(`Qaysi oy? (${year}-yil)`, {
-          reply_markup: buildMonthKeyboard(year, joinedAt, { showBack: attendanceYears(joinedAt).length > 1 }),
-        })
-        return
-      }
-      const monthPick = parseDavomatMonthCallback(data)
-      if (!monthPick) {
+      const parsed = parseMonthPickerCallback(ctx.callbackQuery?.data || '')
+      if (!parsed) {
         await ctx.answerCallbackQuery({ text: 'Noto‘g‘ri tanlov.' })
         return
       }
+      const joinedAt = student.joined_at || student.joinedAt || ''
+      if (parsed.action === 'back') {
+        const years = attendanceYears(joinedAt)
+        await ctx.answerCallbackQuery()
+        await ctx.editMessageText(`Qaysi yil bo‘yicha ${pickerKindLabel(parsed.kind)} ko‘rasiz?`, {
+          reply_markup: buildYearKeyboard(years, { prefix: parsed.kind }),
+        })
+        return
+      }
+      if (parsed.action === 'year') {
+        await ctx.answerCallbackQuery({ text: `${parsed.year}-yil` })
+        await ctx.editMessageText(`Qaysi oy? (${parsed.year}-yil)`, {
+          reply_markup: buildMonthKeyboard(parsed.year, joinedAt, {
+            showBack: attendanceYears(joinedAt).length > 1,
+            prefix: parsed.kind,
+          }),
+        })
+        return
+      }
       await ctx.answerCallbackQuery()
-      await sendDavomatMonth(ctx, db, student, webAppUrl, monthPick.year, monthPick.month)
+      if (parsed.kind === 'tashrif') {
+        await sendTashrifMonth(ctx, db, student, webAppUrl, parsed.year, parsed.month)
+        return
+      }
+      await sendDavomatMonth(ctx, db, student, webAppUrl, parsed.year, parsed.month)
     })
   })
 
@@ -506,7 +526,15 @@ export function registerHandlers(bot, db, webAppUrl, token) {
     await safeReply(ctx, async () => {
       const student = await requireStudent(db, ctx.chat.id, ctx, webAppUrl)
       if (!student) return
-      await promptDavomatPicker(ctx, db, student, webAppUrl)
+      await promptMonthPicker(ctx, db, student, webAppUrl, 'davomat')
+    })
+  })
+
+  bot.command('tashrif', async (ctx) => {
+    await safeReply(ctx, async () => {
+      const student = await requireStudent(db, ctx.chat.id, ctx, webAppUrl)
+      if (!student) return
+      await promptMonthPicker(ctx, db, student, webAppUrl, 'tashrif')
     })
   })
 
@@ -628,7 +656,11 @@ export function registerHandlers(bot, db, webAppUrl, token) {
           return
         }
         if (text === BTN.davomat) {
-          await promptDavomatPicker(ctx, db, student, webAppUrl)
+          await promptMonthPicker(ctx, db, student, webAppUrl, 'davomat')
+          return
+        }
+        if (text === BTN.tashrif) {
+          await promptMonthPicker(ctx, db, student, webAppUrl, 'tashrif')
           return
         }
         if (text === BTN.tolov || text === LEGACY_BTN.tolov) {

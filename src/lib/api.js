@@ -199,6 +199,19 @@ function mapAttendance(row) {
     source: row.source || 'manual',
     checkedInAt: row.checked_in_at || null,
     lateMinutes: row.late_minutes ?? null,
+    checkedOutAt: row.checked_out_at || null,
+  }
+}
+
+function mapCampusVisit(row) {
+  return {
+    id: row.id,
+    studentId: row.student_id,
+    date: row.date,
+    checkedInAt: row.checked_in_at || null,
+    checkedOutAt: row.checked_out_at || null,
+    source: row.source || 'hr',
+    createdAt: row.created_at || null,
   }
 }
 
@@ -216,7 +229,7 @@ function mapProfile(row) {
 }
 
 /** DataContext bo‘limlari; `groups` va `students` bir-biriga bog‘liq, shuning uchun birga yuklanadi. */
-export const DATA_SCOPES = Object.freeze(['users', 'teachers', 'groups', 'students', 'payments', 'salaryPayments', 'expenses', 'attendance'])
+export const DATA_SCOPES = Object.freeze(['users', 'teachers', 'groups', 'students', 'payments', 'salaryPayments', 'expenses', 'attendance', 'campusVisits'])
 
 function scopeQueries(db, role, scopes) {
   const isOwner = role === 'owner'
@@ -234,6 +247,7 @@ function scopeQueries(db, role, scopes) {
   if (isOwner && scopes.has('salaryPayments')) queries.salary = db.from('salary_payments').select('*').order('paid_at')
   if (isOwner && scopes.has('expenses')) queries.expenses = db.from('expenses').select('*').order('date', { ascending: false })
   if (scopes.has('attendance')) queries.attendance = db.from('attendance').select('*').order('date', { ascending: false })
+  if (isStaff && scopes.has('campusVisits')) queries.campusVisits = db.from('campus_visits').select('*').order('date', { ascending: false })
   return queries
 }
 
@@ -317,6 +331,7 @@ export async function loadTables(role = 'owner', scopeList = DATA_SCOPES) {
   if (scopes.has('salaryPayments')) next.salaryPayments = rows('salary').map(mapSalary)
   if (scopes.has('expenses')) next.expenses = rows('expenses').map(mapExpense)
   if (scopes.has('attendance')) next.attendance = rows('attendance').map(mapAttendance)
+  if (scopes.has('campusVisits')) next.campusVisits = rows('campusVisits').map(mapCampusVisit)
   return next
 }
 

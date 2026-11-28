@@ -41,10 +41,14 @@ describe('automatic attendance persistence', () => {
 
   function createEnv() {
     const attendance = []
+    const visits = []
     const prepare = (sql) => ({
       bind: (...args) => ({
         first: async () => {
           if (sql.includes('FROM group_students')) return { group_id: groupId }
+          if (sql.includes('FROM campus_visits WHERE')) {
+            return visits.find((row) => row.student_id === args[0] && row.date === args[1]) || null
+          }
           if (sql.includes('FROM attendance WHERE')) {
             return attendance.find((row) => row.student_id === args[0] && row.group_id === args[1] && row.date === args[2]) || null
           }
@@ -80,6 +84,24 @@ describe('automatic attendance persistence', () => {
               row.note = args[1]
             }
           }
+          if (sql.startsWith('INSERT INTO campus_visits')) {
+            visits.push({
+              id: args[0],
+              student_id: args[1],
+              date: args[2],
+              checked_in_at: args[3],
+              checked_out_at: args[4],
+              source: args[5],
+            })
+          }
+          if (sql.startsWith('UPDATE campus_visits SET')) {
+            const row = visits.find((item) => item.id === args[3])
+            if (row) {
+              row.checked_in_at = args[0]
+              row.checked_out_at = args[1]
+              row.source = args[2]
+            }
+          }
           return { meta: { changes: 1 } }
         },
       }),
@@ -87,11 +109,13 @@ describe('automatic attendance persistence', () => {
     return { DB: { prepare } }
   }
 
-  it('does not record present on a day without scheduled lessons', async () => {
+  it('records a campus visit instead of present on a day without scheduled lessons', async () => {
     const env = createEnv()
     const saturday = new Date('2026-11-28T15:00:00+05:00')
     const result = await applyAutoCheckIn(env, studentId, saturday, 'face')
-    expect(result).toBe('no_lesson_day')
+    expect(result).toBe('campus_visit')
+    const left = await applyAutoCheckOut(env, studentId, new Date('2026-11-28T16:10:00+05:00'), 'hr')
+    expect(left).toBe('campus_visit_out')
   })
 
   it('stores check-in then checkout on a lesson day', async () => {

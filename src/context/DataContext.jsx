@@ -18,6 +18,7 @@ const emptyData = {
   salaryPayments: [],
   expenses: [],
   attendance: [],
+  campusVisits: [],
 }
 
 const STUDENT_SCOPES = ['groups', 'students']

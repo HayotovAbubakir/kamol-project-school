@@ -51,6 +51,7 @@ describe('Telegram bot role menus', () => {
     const studentLabels = keyboardForRole('student', 'https://school.example/miniapp')
       .keyboard.flat().map((button) => button.text)
     expect(studentLabels).toContain(BTN.jadval)
+    expect(studentLabels).toContain(BTN.tashrif)
     expect(studentLabels).toContain(BTN.unlink)
   })
 

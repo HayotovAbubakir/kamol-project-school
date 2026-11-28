@@ -193,6 +193,22 @@ export async function getAttendanceForStudentMonth(db, studentId, year, month) {
   return data || []
 }
 
+export async function getCampusVisitsForStudentMonth(db, studentId, year, month) {
+  const start = `${year}-${String(month).padStart(2, '0')}-01`
+  const endAnchor = new Date(`${start}T12:00:00Z`)
+  endAnchor.setUTCMonth(endAnchor.getUTCMonth() + 1)
+  endAnchor.setUTCDate(0)
+  const end = endAnchor.toISOString().slice(0, 10)
+  const { data, error } = await db.from('campus_visits')
+    .select('date, checked_in_at, checked_out_at, source')
+    .eq('student_id', studentId)
+    .gte('date', start)
+    .lte('date', end)
+    .order('date', { ascending: false })
+  if (error) throw error
+  return data || []
+}
+
 export async function getMonthPaid(db, studentId, month, year) {
   const rows = typeof db.getActivePayments === 'function'
     ? await db.getActivePayments(studentId, { month, year, limit: 1000 })

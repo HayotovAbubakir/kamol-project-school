@@ -26,12 +26,12 @@ import {
 
 const TABLES = new Set([
   'profiles', 'teachers', 'groups', 'students', 'telegram_links', 'group_students',
-  'payments', 'salary_payments', 'expenses', 'attendance', 'staff_codes',
+  'payments', 'salary_payments', 'expenses', 'attendance', 'campus_visits', 'staff_codes',
   'homework', 'homework_submissions', 'monthly_homework_report',
   'payment_audit', 'homework_review_history', 'group_fee_history',
 ])
 // `group_fee_history` faqat D1 trigger orqali yoziladi (guruh narxi o‘zgarganda).
-const READ_ONLY = new Set(['monthly_homework_report', 'payment_audit', 'homework_review_history', 'group_fee_history'])
+const READ_ONLY = new Set(['monthly_homework_report', 'payment_audit', 'homework_review_history', 'group_fee_history', 'campus_visits'])
 const WRITABLE = new Set([...TABLES].filter((table) => !READ_ONLY.has(table)))
 const STAFF = new Set(['owner', 'reception'])
 const PASSWORD_ITERATIONS = 100000
@@ -47,6 +47,7 @@ const COLUMNS = {
   salary_payments: ['id', 'teacher_id', 'amount', 'paid_at', 'created_at'],
   expenses: ['id', 'title', 'amount', 'category', 'date', 'recorded_by', 'created_at'],
   attendance: ['id', 'student_id', 'group_id', 'date', 'status', 'note', 'marked_by', 'marked_at', 'source', 'checked_in_at', 'checked_out_at', 'late_minutes'],
+  campus_visits: ['id', 'student_id', 'date', 'checked_in_at', 'checked_out_at', 'source', 'created_at'],
   staff_codes: ['id', 'code', 'role', 'user_id', 'created_by', 'is_active', 'created_at'],
   homework: ['id', 'group_id', 'teacher_id', 'title', 'description', 'due_at', 'deadline', 'file_url', 'created_at', 'updated_at'],
   homework_submissions: ['id', 'homework_id', 'student_id', 'attempt_number', 'file_url', 'text_answer', 'content_text', 'video_note_url', 'voice_url', 'status', 'state', 'student_result', 'student_reason', 'teacher_result', 'feedback', 'review_note', 'submitted_at', 'reviewed_by', 'reviewed_at', 'expires_at', 'created_at'],
@@ -2789,13 +2790,15 @@ async function getStudentMiniAppOverview(request, env, profile) {
       submission,
     }
   }))
-  const [paymentRows, attendanceRows, groupRows] = await Promise.all([
+  const [paymentRows, attendanceRows, visitRows, groupRows] = await Promise.all([
     env.DB.prepare(`SELECT id, student_id, student_name, amount, month, year, paid_at, method, voided_at
       FROM payments WHERE student_id = ? ORDER BY paid_at DESC LIMIT 100`).bind(profile.student_id).all(),
     env.DB.prepare(`SELECT a.id, a.student_id, a.group_id, a.date, a.status, a.note, a.source, a.checked_in_at,
         a.late_minutes, g.name AS group_name
       FROM attendance a LEFT JOIN groups g ON g.id = a.group_id
       WHERE a.student_id = ? ORDER BY a.date DESC LIMIT 100`).bind(profile.student_id).all(),
+    env.DB.prepare(`SELECT id, student_id, date, checked_in_at, checked_out_at, source
+      FROM campus_visits WHERE student_id = ? ORDER BY date DESC LIMIT 100`).bind(profile.student_id).all(),
     env.DB.prepare(`SELECT g.id, g.name, g.teacher_id, g.schedule
       FROM groups g JOIN group_students gs ON gs.group_id = g.id
       WHERE gs.student_id = ? ORDER BY g.name`).bind(profile.student_id).all(),
@@ -2809,6 +2812,7 @@ async function getStudentMiniAppOverview(request, env, profile) {
         ...attendance,
         groups: { name: group_name },
       })),
+      campus_visits: visitRows.results || [],
       groups: (groupRows.results || []).map((group) => ({
         ...group,
         schedule: JSON.parse(group.schedule || '[]'),

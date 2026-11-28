@@ -4,6 +4,7 @@ export const BTN = {
   holat: 'Holat',
   jadval: 'Jadval',
   davomat: 'Davomat',
+  tashrif: 'Tashriflar',
   tolov: 'To‘lovlar tarixi',
   unlink: 'Bog‘lanishni uzish',
 }
@@ -17,7 +18,7 @@ export const LEGACY_BTN = {
 export function mainKeyboard(webAppUrl) {
   const keyboard = new Keyboard()
     .text(BTN.holat).text(BTN.jadval).text(BTN.davomat).row()
-    .text(BTN.tolov).text(BTN.unlink)
+    .text(BTN.tashrif).text(BTN.tolov).text(BTN.unlink)
 
   if (webAppUrl) keyboard.row().webApp('Ilovani ochish', webAppUrl)
 
@@ -44,6 +45,7 @@ export const BOT_COMMANDS = [
   { command: 'holat', description: 'Shu oy to‘lov holati va guruhlar' },
   { command: 'jadval', description: 'Yaqin 14 kunlik dars jadvali' },
   { command: 'davomat', description: 'Oy bo‘yicha davomat' },
+  { command: 'tashrif', description: 'Dars bo‘lmagan kundagi kelish-ketish' },
   { command: 'tolov', description: 'To‘lovlar tarixi' },
   { command: 'savol', description: 'Qabulxonaga savol yuborish' },
   { command: 'login', description: 'Login va parol bilan kirish' },

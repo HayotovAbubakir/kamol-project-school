@@ -132,7 +132,7 @@ async function backfillMissingLessonAttendanceFromIngest(env, limit = 60) {
 async function reprocessStaleNoLessonRows(env, limit = 30) {
   const { results } = await env.DB.prepare(`SELECT attendance_id FROM hr_attendance_ingest
     WHERE attendance_type = 'checkIn'
-      AND result IN ('no_lesson', 'no_group', 'unknown_employee')
+      AND result IN ('no_lesson', 'no_lesson_day', 'no_group', 'unknown_employee')
     ORDER BY attendance_time DESC LIMIT ?`).bind(limit).all()
   let applied = 0
   for (const row of results || []) {

@@ -8,3 +8,15 @@ export function tashkentClock(date) {
     time: shifted.toISOString().slice(11, 16),
   }
 }
+
+export function tashkentTimeLabel(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('uz-UZ', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'Asia/Tashkent',
+  }).format(date)
+}

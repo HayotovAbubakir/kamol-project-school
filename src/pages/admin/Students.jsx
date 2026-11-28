@@ -25,7 +25,7 @@ import { parseParentPhones, formatPhoneDisplay, isCompletePhone, isEmptyPhone, p
 import { changeStudentPassword, revealStudentPassword } from '../../lib/api'
 import { matchesSearch, studentSearchFields } from '../../lib/search'
 import { translate as tr } from '../../i18n/runtime'
-import { currentMonthYear, formatDate, formatMoney, formatPhone, joinDisplayName, joinPersonName, splitPersonName, todayISO } from '../../lib/utils'
+import { currentMonthYear, formatDate, formatMoney, formatPhone, formatTimeOfDay, joinDisplayName, joinPersonName, splitPersonName, todayISO } from '../../lib/utils'
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
 import FaceCapture from '../../components/face/FaceCapture.jsx'
 import FacePhotosPanel from '../../components/face/FacePhotosPanel.jsx'
@@ -450,6 +450,9 @@ export default function AdminStudents() {
     const monthAttendance = data.attendance
       .filter((row) => row.studentId === selected.id && String(row.date).startsWith(attendancePrefix))
       .sort((left, right) => String(right.date).localeCompare(String(left.date)))
+    const monthVisits = (data.campusVisits || [])
+      .filter((row) => row.studentId === selected.id && String(row.date).startsWith(attendancePrefix))
+      .sort((left, right) => String(right.date).localeCompare(String(left.date)))
     const joinYear = Number(String(selected.joinedAt || '').slice(0, 4)) || year
     const attendanceYearOptions = []
     for (let item = year; item >= joinYear && attendanceYearOptions.length < 12; item -= 1) {
@@ -654,6 +657,31 @@ export default function AdminStudents() {
             </ul>
           ) : <p className="student-card-empty">{tr('Bu oyda davomat yo‘q.')}</p>}
           <p className="student-card-hint">{tr('Kunlik ro‘yxat: Davomat bo‘limi (bitta sana).')}</p>
+        </section>
+
+        <section className="student-card-section" aria-label={tr('Tashriflar')}>
+          <h3>{tr('Tashriflar')}</h3>
+          <p className="student-card-hint">{tr('Dars bo‘lmagan kunlarda maktabga kelish-ketish.')}</p>
+          {monthVisits.length ? (
+            <ul className="student-payments">
+              {monthVisits.map((record) => {
+                const arrived = formatTimeOfDay(record.checkedInAt)
+                const left = formatTimeOfDay(record.checkedOutAt)
+                return (
+                  <li key={record.id}>
+                    <div className="student-payment-main">
+                      <strong>{formatDate(record.date)}</strong>
+                      <span>
+                        {arrived ? `${tr('Keldi')} ${arrived}` : ''}
+                        {arrived && left ? ' · ' : ''}
+                        {left ? `${tr('Ketdi')} ${left}` : ''}
+                      </span>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className="student-card-empty">{tr('Bu oyda tashrif yo‘q.')}</p>}
         </section>
 
         <section className="student-card-section student-groups-block" aria-label={t('admin.label.groups')}>
