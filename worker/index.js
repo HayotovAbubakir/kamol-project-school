@@ -1085,7 +1085,6 @@ async function canRead(env, profile, table, row, cache = null) {
   }
   if (table === 'attendance') {
     if (profile.role === 'student') return row.student_id === profile.student_id
-    if (profile.role === 'reception') return row.date === tashkentToday()
     if (STAFF.has(profile.role)) return true
     if (profile.role === 'teacher') {
       if (!(await ownedGroupIds(env, profile, cache)).includes(row.group_id)) return false
@@ -1095,18 +1094,10 @@ async function canRead(env, profile, table, row, cache = null) {
   }
   if (table === 'homework') {
     if (profile.role === 'student') return (await membershipGroupIds(env, profile.student_id, cache)).includes(row.group_id)
-    if (profile.role === 'reception') {
-      const due = row.due_at ? String(row.due_at).slice(0, 10) : null
-      if (due && due < shiftScheduleDate(tashkentToday(), -14)) return false
-    }
     return row.teacher_id === profile.teacher_id
       || (await ownedGroupIds(env, profile, cache)).includes(row.group_id)
   }
   if (table === 'homework_submissions') {
-    if (profile.role === 'reception') {
-      const stamp = String(row.submitted_at || row.created_at || '').slice(0, 10)
-      if (stamp && stamp < shiftScheduleDate(tashkentToday(), -14)) return false
-    }
     if (profile.role === 'student') return row.student_id === profile.student_id
     const homework = await homeworkById(env, row.homework_id, cache)
     return Boolean(homework && await canRead(env, profile, 'homework', homework, cache))
@@ -2873,7 +2864,7 @@ async function handleHomeworkRoutes(request, env, profile, pathname) {
     return json({ data: true })
   }
   if (pathname === '/api/homework/history' && request.method === 'GET') {
-    if (!['owner', 'teacher', 'student'].includes(profile.role)) return fail('Access denied.', 403)
+    if (!['owner', 'reception', 'teacher', 'student'].includes(profile.role)) return fail('Access denied.', 403)
     const url = new URL(request.url)
     const homeworkId = url.searchParams.get('homework_id')
     const studentId = profile.role === 'student' ? profile.student_id : url.searchParams.get('student_id')
