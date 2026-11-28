@@ -1556,6 +1556,58 @@ async function authCreate(request, env, actor) {
   return json({ user: { id, username, name, role, teacher_id: teacherId }, session: {} }, 201)
 }
 
+async function resolveTelegramProfile(env, telegramId) {
+  const direct = await env.DB.prepare(`SELECT DISTINCT p.*, a.password_reset_required, a.session_version
+    FROM profiles p
+    JOIN accounts a ON a.id = p.id
+    LEFT JOIN students s ON s.id = p.student_id
+    LEFT JOIN teachers t ON t.id = p.teacher_id
+    WHERE a.is_active = 1 AND (p.telegram_id = ? OR (p.role = 'student' AND s.telegram_id = ?)
+      OR (p.role = 'teacher' AND t.telegram_id = ?))
+    LIMIT 2`).bind(telegramId, telegramId, telegramId).all()
+  if (direct.results?.length === 1) return direct.results[0]
+  if ((direct.results?.length || 0) > 1) return null
+  const viaLink = await env.DB.prepare(`SELECT DISTINCT p.*, a.password_reset_required, a.session_version
+    FROM telegram_links tl
+    JOIN students s ON s.id = tl.student_id
+    JOIN profiles p ON p.role = 'student' AND (p.id = s.auth_user_id OR p.student_id = s.id)
+    JOIN accounts a ON a.id = p.id
+    WHERE tl.chat_id = ? AND a.is_active = 1
+    LIMIT 2`).bind(telegramId).all()
+  if (viaLink.results?.length === 1) return viaLink.results[0]
+  return null
+}
+
+async function syncTelegramBinding(env, telegramId, profile) {
+  const statements = [
+    env.DB.prepare('UPDATE profiles SET telegram_id = ? WHERE id = ?').bind(telegramId, profile.id),
+  ]
+  if (profile.role === 'student' && profile.student_id) {
+    statements.push(env.DB.prepare('UPDATE students SET telegram_id = ? WHERE id = ?').bind(telegramId, profile.student_id))
+    statements.push(env.DB.prepare(`INSERT INTO telegram_links (chat_id, student_id, linked_at)
+      VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET student_id = excluded.student_id, linked_at = excluded.linked_at`)
+      .bind(telegramId, profile.student_id, new Date().toISOString()))
+  }
+  if (profile.role === 'teacher' && profile.teacher_id) {
+    statements.push(env.DB.prepare('UPDATE teachers SET telegram_id = ? WHERE id = ?').bind(telegramId, profile.teacher_id))
+  }
+  await env.DB.batch(statements)
+}
+
+async function loadLoginRow(env, username) {
+  return env.DB.prepare(`SELECT p.*, a.password_hash, a.password_salt, a.password_iterations,
+    a.password_reset_required, a.session_version, a.is_active
+    FROM profiles p JOIN accounts a ON a.id = p.id WHERE p.username = ? COLLATE NOCASE`)
+    .bind(username).first()
+}
+
+async function passwordMatchesAccount(row, password) {
+  if (!row?.password_hash || !row.is_active) return false
+  const salt = row.password_salt || '00000000000000000000000000000000'
+  const hash = await derivePassword(password, salt, row.password_iterations || PASSWORD_ITERATIONS)
+  return constantTimeEqual(hash, row.password_hash)
+}
+
 async function telegramLogin(request, env) {
   let payload
   try { payload = await request.json() } catch { return fail('Telegram so‘rovi noto‘g‘ri.', 400) }
@@ -1569,34 +1621,15 @@ async function telegramLogin(request, env) {
   }
 
   const telegramId = Number(verified.user.id)
-  const matches = await env.DB.prepare(`SELECT DISTINCT p.*, a.password_reset_required, a.session_version
-    FROM profiles p
-    JOIN accounts a ON a.id = p.id
-    LEFT JOIN students s ON s.id = p.student_id
-    LEFT JOIN teachers t ON t.id = p.teacher_id
-    WHERE a.is_active = 1 AND (p.telegram_id = ? OR (p.role = 'student' AND s.telegram_id = ?)
-      OR (p.role = 'teacher' AND t.telegram_id = ?)
-    )
-    LIMIT 2`).bind(telegramId, telegramId, telegramId).all()
-  if (matches.results?.length !== 1) {
+  const profile = await resolveTelegramProfile(env, telegramId)
+  if (!profile) {
     return json({
       error: 'Telegram akkaunti ulanmagan. Login va parol bilan kiring.',
       code: 'TELEGRAM_NOT_LINKED',
     }, 403)
   }
-
-  const profile = matches.results[0]
   try {
-    const statements = [
-      env.DB.prepare('UPDATE profiles SET telegram_id = ? WHERE id = ?').bind(telegramId, profile.id),
-    ]
-    if (profile.role === 'student' && profile.student_id) {
-      statements.push(env.DB.prepare('UPDATE students SET telegram_id = ? WHERE id = ?').bind(telegramId, profile.student_id))
-      statements.push(env.DB.prepare(`INSERT INTO telegram_links (chat_id, student_id, linked_at)
-        VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET student_id = excluded.student_id, linked_at = excluded.linked_at`)
-        .bind(telegramId, profile.student_id, new Date().toISOString()))
-    }
-    await env.DB.batch(statements)
+    await syncTelegramBinding(env, telegramId, profile)
   } catch {
     return fail('Bu Telegram akkaunti boshqa foydalanuvchiga ulangan. Qabulxonaga murojaat qiling.', 409)
   }
@@ -1631,13 +1664,22 @@ async function telegramPasswordLogin(request, env) {
     await logLoginFailure(env, request, username, telegramId)
     return fail('Juda ko‘p urinish. 15 daqiqadan so‘ng qayta urinib ko‘ring.', 429)
   }
-  const row = await env.DB.prepare(`SELECT p.*, a.password_hash, a.password_salt, a.password_iterations,
-    a.password_reset_required, a.session_version, a.is_active
-    FROM profiles p JOIN accounts a ON a.id = p.id WHERE p.username = ? COLLATE NOCASE`)
-    .bind(username).first()
-  const salt = row?.password_salt || '00000000000000000000000000000000'
-  const hash = await derivePassword(parsed.data.password, salt, row?.password_iterations || PASSWORD_ITERATIONS)
-  if (!row?.password_hash || !constantTimeEqual(hash, row.password_hash) || !row.is_active) {
+  let row = await loadLoginRow(env, username)
+  let loginIdentifier = username
+  if (!(await passwordMatchesAccount(row, parsed.data.password))) {
+    const viaTelegram = await resolveTelegramProfile(env, telegramId)
+    const linkedRow = viaTelegram
+      ? await env.DB.prepare(`SELECT p.*, a.password_hash, a.password_salt, a.password_iterations,
+          a.password_reset_required, a.session_version, a.is_active
+        FROM profiles p JOIN accounts a ON a.id = p.id WHERE p.id = ?`)
+        .bind(viaTelegram.id).first()
+      : null
+    if (linkedRow && await passwordMatchesAccount(linkedRow, parsed.data.password)) {
+      row = linkedRow
+      loginIdentifier = linkedRow.username
+    }
+  }
+  if (!row || !(await passwordMatchesAccount(row, parsed.data.password))) {
     await logLoginFailure(env, request, username, telegramId)
     return fail('Login yoki parol noto‘g‘ri.', 401)
   }
@@ -1657,9 +1699,9 @@ async function telegramPasswordLogin(request, env) {
         .bind(telegramId, row.id, telegramId),
     ]
     if (row.role === 'student' && row.student_id) {
-      const linked = await env.DB.prepare('SELECT student_id FROM telegram_links WHERE student_id = ? OR chat_id = ?')
-        .bind(row.student_id, telegramId).first()
-      if (linked && (linked.student_id !== row.student_id)) {
+      const chatLink = await env.DB.prepare('SELECT student_id FROM telegram_links WHERE chat_id = ?')
+        .bind(telegramId).first()
+      if (chatLink && chatLink.student_id !== row.student_id) {
         return fail('Bu Telegram akkaunti boshqa foydalanuvchiga ulangan. Qabulxonaga murojaat qiling.', 409)
       }
       statements.push(env.DB.prepare('UPDATE students SET telegram_id = ? WHERE id = ?').bind(telegramId, row.student_id))
@@ -1675,7 +1717,7 @@ async function telegramPasswordLogin(request, env) {
     await logLoginFailure(env, request, username, telegramId)
     return fail('Bu akkaunt boshqa Telegram\'ga ulangan. Qabulxonaga murojaat qiling.', 409)
   }
-  await clearLoginAttempts(env, request, username, telegramId)
+  await clearLoginAttempts(env, request, loginIdentifier, telegramId)
   const profile = { ...row, telegram_id: telegramId }
   delete profile.password_hash
   delete profile.password_salt
@@ -3226,8 +3268,19 @@ async function handleBot(request, env, pathname) {
   }
   if (pathname === '/api/bot/link') {
     const { chat_id, student_id } = await request.json()
-    await env.DB.prepare('INSERT INTO telegram_links (chat_id, student_id, linked_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET student_id = excluded.student_id, linked_at = excluded.linked_at')
-      .bind(Number(chat_id), student_id, new Date().toISOString()).run()
+    const chatId = Number(chat_id)
+    const student = await env.DB.prepare('SELECT id, auth_user_id FROM students WHERE id = ?').bind(student_id).first()
+    if (!student) return fail('O‘quvchi topilmadi.', 404)
+    const profile = student.auth_user_id
+      ? await env.DB.prepare('SELECT id, student_id FROM profiles WHERE id = ?').bind(student.auth_user_id).first()
+      : await env.DB.prepare('SELECT id, student_id FROM profiles WHERE student_id = ?').bind(student.id).first()
+    const statements = [
+      env.DB.prepare('INSERT INTO telegram_links (chat_id, student_id, linked_at) VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET student_id = excluded.student_id, linked_at = excluded.linked_at')
+        .bind(chatId, student_id, new Date().toISOString()),
+      env.DB.prepare('UPDATE students SET telegram_id = ? WHERE id = ?').bind(chatId, student_id),
+    ]
+    if (profile?.id) statements.push(env.DB.prepare('UPDATE profiles SET telegram_id = ? WHERE id = ?').bind(chatId, profile.id))
+    await env.DB.batch(statements)
     return json({ data: true })
   }
   if (pathname === '/api/bot/unlink') {

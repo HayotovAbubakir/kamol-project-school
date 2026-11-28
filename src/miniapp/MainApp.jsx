@@ -1604,7 +1604,8 @@ export default function MainApp() {
             {error && <p role="alert" className="mini-error mt-4">{error}</p>}
             {!authLoading && telegramLoginRequired && (
               <form className="mt-4 grid gap-3" onSubmit={loginWithTelegramPassword}>
-                <label className="mini-field"><span>{t('Login')}</span><input autoComplete="username" value={telegramLoginForm.username} onChange={(event) => setTelegramLoginForm({ ...telegramLoginForm, username: event.target.value })} required /></label>
+                <p className="text-sm text-[var(--mini-muted)]">{t('Botda ulangansiz bo‘lsa, ilovani yoping va «Ilovani ochish» ni qayta bosing. Login odatda ism.familiya (nuqta bilan).')}</p>
+                <label className="mini-field"><span>{t('Login')}</span><input autoComplete="username" placeholder="ism.familiya" value={telegramLoginForm.username} onChange={(event) => setTelegramLoginForm({ ...telegramLoginForm, username: event.target.value })} required /></label>
                 <PasswordInput
                   label={t('Parol')}
                   autoComplete="current-password"

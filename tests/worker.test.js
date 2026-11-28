@@ -1772,6 +1772,41 @@ describe('account credentials and explicit student access', () => {
     const linked = await env.DB.prepare('SELECT telegram_id FROM profiles WHERE id = ?').bind(session.user.id).first()
     expect(linked.telegram_id).toBe(telegramId)
 
+    const linkOnly = (await (await createStudent(owner.access_token, 'Bot Link Student')).json()).data
+    await request('/api/bot/link', {
+      method: 'POST',
+      headers: { 'X-Bot-Secret': env.BOT_API_SECRET },
+      body: { chat_id: 111222333, student_id: linkOnly.id },
+    })
+    await env.DB.prepare('UPDATE profiles SET telegram_id = NULL WHERE student_id = ?').bind(linkOnly.id).run()
+    await env.DB.prepare('UPDATE students SET telegram_id = NULL WHERE id = ?').bind(linkOnly.id).run()
+    const autoFromBotLink = await request('/api/auth/telegram', {
+      method: 'POST',
+      body: { initData: await telegramInitData(111222333) },
+    })
+    expect(autoFromBotLink.status).toBe(200)
+    expect((await autoFromBotLink.json()).user.student_id).toBe(linkOnly.id)
+
+    const typoLogin = await request('/api/auth/telegram/password', {
+      method: 'POST',
+      body: { initData: await telegramInitData(111222334), username: 'notavalidusername', password: 'student-pass-123' },
+    })
+    expect(typoLogin.status).toBe(401)
+
+    const linkOnlyB = (await (await createStudent(owner.access_token, 'Bot Link B')).json()).data
+    await request('/api/bot/link', {
+      method: 'POST',
+      headers: { 'X-Bot-Secret': env.BOT_API_SECRET },
+      body: { chat_id: 111222334, student_id: linkOnlyB.id },
+    })
+    await env.DB.prepare('UPDATE profiles SET telegram_id = NULL WHERE student_id = ?').bind(linkOnlyB.id).run()
+    await env.DB.prepare('UPDATE students SET telegram_id = NULL WHERE id = ?').bind(linkOnlyB.id).run()
+    const typoPasswordOk = await request('/api/auth/telegram/password', {
+      method: 'POST',
+      body: { initData: await telegramInitData(111222334), username: 'abubakirhayotov', password: 'student-pass-123' },
+    })
+    expect(typoPasswordOk.status).toBe(200)
+
     const repeatedSameAccount = await request('/api/auth/telegram/password', {
       method: 'POST',
       body: { initData: await telegramInitData(987654302), username: created.username, password: 'student-pass-123' },
