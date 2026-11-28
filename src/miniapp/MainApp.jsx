@@ -36,11 +36,12 @@ import {
   students as studentData,
   teachers as teacherData,
 } from '../lib/data/index.js'
-import { Avatar, Button as UiButton, Card as UiCard, ConfirmDialog, EmptyState, Skeleton, Toast } from './ui.jsx'
+import { Avatar, Button as UiButton, Card as UiCard, ConfirmDialog, EmptyState, PasswordInput, Skeleton, Toast } from './ui.jsx'
 import { parseParentPhones } from '../lib/phone.js'
 import { loginBaseFromName } from '../../shared/account-credentials.js'
 import { getEffectiveLesson, normalizeScheduleWeekdays } from '../../shared/schedule.js'
-import { canAccessEndpoint, canAccessPage, canAccessTable } from '../../shared/role-permissions.js'
+import { canAccessEndpoint, canAccessPage, canAccessTable, canMarkAttendance as roleCanMarkAttendance } from '../../shared/role-permissions.js'
+import { canOpenMiniPage, emptyStateForRole } from './role-scope.js'
 import {
   closeQuestionTicket,
   createQuestionTicket,
@@ -62,6 +63,8 @@ import FaceCapture from '../components/face/FaceCapture.jsx'
 import FacePhotosPanel from '../components/face/FacePhotosPanel.jsx'
 import { FACE_ID_ENABLED } from '../lib/faceFeature.js'
 import AttendanceSourceTag from '../components/face/AttendanceSourceTag.jsx'
+import TodayAttendancePanel from './screens/TodayAttendancePanel.jsx'
+import { loadStudentMiniAppOverview } from './api.js'
 import { buildFaceLabels } from '../components/face/faceLabels.js'
 import { faceApi, isFaceLockedError } from '../lib/faceApi.js'
 import { MINI_LANGUAGES, getMiniLanguage, setMiniLanguage, t } from './i18n.js'
@@ -94,7 +97,7 @@ const roleNavItems = {
   student: [
     { id: 'dashboard', label: 'Bosh sahifa', icon: Home },
     { id: 'homework', label: 'Vazifalar', icon: ClipboardCheck },
-    { id: 'attendance', label: 'Jadval', icon: CalendarDays },
+    { id: 'attendance', label: 'Davomat', icon: CalendarCheck },
     { id: 'questions', label: 'Savol', icon: MessageCircle },
     { id: 'profile', label: 'Profil', icon: UserRound },
   ],
@@ -336,7 +339,7 @@ export default function MainApp() {
   const [recordedProof, setRecordedProof] = useState(null)
   const [recordedProofDuration, setRecordedProofDuration] = useState(0)
   const [submissionBotLink, setSubmissionBotLink] = useState('')
-  const [studentForm, setStudentForm] = useState({ name: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true })
+  const [studentForm, setStudentForm] = useState({ name: '', patronymic: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true })
   const [editingStudentId, setEditingStudentId] = useState(null)
   const [faceShots, setFaceShots] = useState({})
   const [faceCaptureKey, setFaceCaptureKey] = useState(0)
@@ -401,7 +404,10 @@ export default function MainApp() {
   const teacher = role === 'teacher'
   const student = role === 'student'
   const privileged = isStaff(role)
-  const canMarkAttendance = canAccessEndpoint(role, 'attendance:mark')
+  const canMarkAttendance = roleCanMarkAttendance(role)
+  const visibleAttendance = teacher
+    ? attendance.filter((row) => groups.some((group) => group.id === row.group_id))
+    : attendance
   const canDeleteGroups = canAccessTable(role, 'groups', 'delete')
   const selectedHomework = homeworks.find((item) => item.id === selectedId) || null
   const selectedHomeworkHasProof = selectedHomework?.submission?.files?.some((file) => ['voice', 'video_note'].includes(file.kind)) || false
@@ -481,10 +487,30 @@ export default function MainApp() {
   }, [moreOpen, page])
 
   const refreshSeq = useRef(0)
+  const activeUserId = useRef(null)
   const refresh = useCallback(async (profile, { background = false } = {}) => {
     if (!profile) return
     // background: amaldan keyingi yangilash — skeleton ko‘rsatilmaydi va tugma kutib qolmaydi.
     const seq = ++refreshSeq.current
+    if (profile.id !== activeUserId.current) {
+      activeUserId.current = profile.id
+      const cleared = emptyStateForRole(profile.role)
+      if ('groups' in cleared) setGroups(cleared.groups)
+      if ('students' in cleared) setStudents(cleared.students)
+      if ('teachers' in cleared) setTeachers(cleared.teachers)
+      if ('absentRows' in cleared) setAbsentRows(cleared.absentRows)
+      if ('reports' in cleared) setReports(cleared.reports)
+      if ('expenses' in cleared) setExpenses(cleared.expenses)
+      if ('salaryPayments' in cleared) setSalaryPayments(cleared.salaryPayments)
+      if ('staffRows' in cleared) setStaffRows(cleared.staffRows)
+      if ('financeSummary' in cleared) setFinanceSummary(cleared.financeSummary)
+      setAttendance([])
+      setPayments([])
+      setHomeworks([])
+      setStudentGroups([])
+      setPage('dashboard')
+      pageHistory.current = []
+    }
     if (!background) {
       setLoading(true)
       setError('')
@@ -582,10 +608,13 @@ export default function MainApp() {
           : await auth.signInWithTelegram()
         if (result.error) {
           if (active) {
-            setTelegramLoginRequired(result.error.code === 'TELEGRAM_NOT_LINKED')
-            setError(result.error.code === 'TELEGRAM_NOT_LINKED'
+            const code = result.error?.code
+            setTelegramLoginRequired(code === 'TELEGRAM_NOT_LINKED' || code === 'TELEGRAM_SESSION_EXPIRED')
+            setError(code === 'TELEGRAM_NOT_LINKED'
               ? t('Telegram akkauntingiz ulanmagan. Login va parol bilan kiring.')
-              : result.error.message)
+              : code === 'TELEGRAM_SESSION_EXPIRED'
+                ? t('Telegram sessiyasi eskirdi. Mini App\'ni yoping va botdan qayta oching.')
+                : result.error.message)
           }
           return
         }
@@ -629,6 +658,18 @@ export default function MainApp() {
     setBusy(true)
     setError('')
     try {
+      window.Telegram?.WebApp?.ready?.()
+      const auto = await auth.signInWithTelegram()
+      if (!auto.error) {
+        const profile = auto.data.user
+        const nextProfile = { ...profile, teacherId: profile.teacher_id, mustResetPassword: Boolean(profile.must_reset_password) }
+        setTelegramLoginRequired(false)
+        setTelegramLoginForm({ username: '', password: '' })
+        setUser(nextProfile)
+        await refresh(nextProfile)
+        return
+      }
+      if (auto.error?.code !== 'TELEGRAM_NOT_LINKED' && auto.error?.code !== 'TELEGRAM_SESSION_EXPIRED') throw auto.error
       const result = await auth.signInWithTelegramCredentials(telegramLoginForm)
       if (result.error) throw result.error
       const profile = result.data.user
@@ -638,7 +679,14 @@ export default function MainApp() {
       setUser(nextProfile)
       await refresh(nextProfile)
     } catch (loginError) {
-      setError(loginError.message || t('Login yoki parol noto‘g‘ri.'))
+      const code = loginError?.code
+      if (code === 'TELEGRAM_SESSION_EXPIRED') {
+        setError(t('Telegram sessiyasi eskirdi. Mini App\'ni yoping va botdan qayta oching.'))
+      } else if (loginError?.status === 409 || /boshqa Telegram/i.test(loginError?.message || '')) {
+        setError(loginError.message || t('Bu akkaunt boshqa Telegram\'ga ulangan. Qabulxona ulanishni ochsin.'))
+      } else {
+        setError(loginError.message || t('Login yoki parol noto‘g‘ri.'))
+      }
     } finally {
       setBusy(false)
     }
@@ -782,6 +830,29 @@ export default function MainApp() {
       .finally(() => { if (active) setAbsentLoading(false) })
     return () => { active = false }
   }, [page, user, attendance])
+
+  useEffect(() => {
+    if (page !== 'attendance' || !user) return undefined
+    let active = true
+    const reload = async () => {
+      try {
+        if (user.role === 'student') {
+          const overview = await loadStudentMiniAppOverview()
+          if (active) {
+            setAttendance(overview.attendance || [])
+            if (overview.groups?.length) setStudentGroups(overview.groups)
+          }
+        } else {
+          const rows = await attendanceData.list(user)
+          if (active) setAttendance(rows)
+        }
+      } catch {
+        /* asosiy refresh xabari yetarli */
+      }
+    }
+    queueMicrotask(reload)
+    return () => { active = false }
+  }, [page, user?.id, user?.role])
 
   async function logout() {
     manualLogout.current = true
@@ -1004,6 +1075,7 @@ export default function MainApp() {
       if (editingStudentId) {
         await studentData.update(editingStudentId, {
           name: studentForm.name,
+          patronymic: studentForm.patronymic,
           phone: studentForm.phone,
           username: studentForm.username,
           fatherPhone: studentForm.fatherPhone,
@@ -1016,6 +1088,7 @@ export default function MainApp() {
       } else {
         const created = await studentData.create({
           name: studentForm.name,
+          patronymic: studentForm.patronymic,
           phone: studentForm.phone,
           username: studentForm.username || loginBaseFromName(studentForm.name),
           autoUsername: studentForm.autoUsername,
@@ -1036,7 +1109,7 @@ export default function MainApp() {
         setFaceShots({})
         setFaceCaptureKey((value) => value + 1)
       }
-      setStudentForm({ name: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true })
+      setStudentForm({ name: '', patronymic: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true })
       refresh(user, { background: true })
     } catch (createError) {
       setError(createError.message || t('O‘quvchini yaratib bo‘lmadi.'))
@@ -1207,7 +1280,10 @@ export default function MainApp() {
           .map((slot) => ({ ...slot, day: Number(slot.day), teacherId: groupForm.teacherId })),
       }
       if (editingGroupId) {
-        await groupManagement.update(editingGroupId, payload, groups)
+        await groupManagement.update(editingGroupId, {
+          ...payload,
+          scheduleReason: payload.scheduleReason || 'O‘qituvchi darsiga biriktirildi',
+        }, groups)
         setEditingGroupId(null)
         setNotice(t('Guruh ma’lumotlari yangilandi.'))
       } else {
@@ -1232,6 +1308,7 @@ export default function MainApp() {
     document.querySelector('.mini-app-content')?.scrollTo({ top: 0, behavior: 'smooth' })
     setStudentForm({
       name: item.name || '',
+      patronymic: item.patronymic || '',
       phone: item.phone || '',
       username: item.login || '',
       password: '',
@@ -1409,7 +1486,7 @@ export default function MainApp() {
       await studentData.remove(item.id)
       if (editingStudentId === item.id) {
         setEditingStudentId(null)
-        setStudentForm({ name: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true })
+        setStudentForm({ name: '', patronymic: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true })
       }
       setNotice(t('O‘quvchi o‘chirildi.'))
       refresh(user, { background: true })
@@ -1528,7 +1605,14 @@ export default function MainApp() {
             {!authLoading && telegramLoginRequired && (
               <form className="mt-4 grid gap-3" onSubmit={loginWithTelegramPassword}>
                 <label className="mini-field"><span>{t('Login')}</span><input autoComplete="username" value={telegramLoginForm.username} onChange={(event) => setTelegramLoginForm({ ...telegramLoginForm, username: event.target.value })} required /></label>
-                <label className="mini-field"><span>{t('Parol')}</span><input type="password" autoComplete="current-password" value={telegramLoginForm.password} onChange={(event) => setTelegramLoginForm({ ...telegramLoginForm, password: event.target.value })} minLength={6} required /></label>
+                <PasswordInput
+                  label={t('Parol')}
+                  autoComplete="current-password"
+                  value={telegramLoginForm.password}
+                  onChange={(event) => setTelegramLoginForm({ ...telegramLoginForm, password: event.target.value })}
+                  minLength={6}
+                  required
+                />
                 <ActionButton type="submit" className="w-full" disabled={busy}>{busy ? t('Tekshirilmoqda…') : t('Kirish')}</ActionButton>
               </form>
             )}
@@ -1544,6 +1628,10 @@ export default function MainApp() {
   }
 
   function navTo(nextPage) {
+    if (!canOpenMiniPage(role, nextPage)) {
+      setError(t('Bu sahifa sizning rolingiz uchun ochilmaydi.'))
+      return
+    }
     if (nextPage !== page) pageHistory.current.push(page)
     setError('')
     setNotice('')
@@ -1661,6 +1749,12 @@ export default function MainApp() {
                   sub={nextLesson ? `${nextLesson.date === scheduleToday ? t('Bugun') : displayIsoDate(nextLesson.date)} · ${nextLesson.startTime || ''}${nextLesson.status === 'changed' ? ` · ${t('O‘zgartirildi')}` : ''}` : t('Jadval bo‘sh')}
                   onClick={() => navTo('attendance')}
                 />
+                <TodayAttendancePanel
+                  today={scheduleToday}
+                  lessons={todayLessons}
+                  attendance={attendance}
+                  studentView
+                />
                 <div className="grid grid-cols-2 gap-3">
                   <StatTile label={t('Yangi vazifalar')} value={homeworks.filter((task) => !task.submission).length} onClick={() => navTo('homework')} />
                   <StatTile label={t('Shu oy topshirilgan')} value={thisMonthSubmissions.length} onClick={() => navTo('homework')} />
@@ -1719,7 +1813,7 @@ export default function MainApp() {
           </section>
         )}
 
-        {page === 'groups' && (
+        {page === 'groups' && canOpenMiniPage(role, 'groups') && (
           <section className="mt-7 grid gap-3">
             {canAccessTable(role, 'groups', 'insert') && (
               <ActionButton className="mini-secondary" onClick={() => navTo('management')}>{t('Guruhlarni boshqarish')}</ActionButton>
@@ -1755,7 +1849,7 @@ export default function MainApp() {
           </section>
         )}
 
-        {page === 'staff' && role === 'owner' && (
+        {page === 'staff' && canOpenMiniPage(role, 'staff') && (
           <section className="mt-7 grid gap-3">
             <Panel>
               <div className="flex items-center justify-between gap-3">
@@ -2199,9 +2293,21 @@ export default function MainApp() {
         )}
 
         {page === 'attendance' && (
-          <section className="mt-5">
+          <section className="mt-5 grid gap-3">
+            <TodayAttendancePanel
+              today={scheduleToday}
+              lessons={todayLessons}
+              attendance={teacher ? visibleAttendance : attendance}
+              students={students}
+              studentView={student}
+            />
+            {!canMarkAttendance && privileged && (
+              <ActionButton className="mini-secondary w-full" onClick={() => navTo('absent')}>
+                {t('Bugun kelmaganlar')}
+              </ActionButton>
+            )}
             {student && (
-              <Panel className="mt-4">
+              <Panel className="mt-1">
                 <h2 className="font-bold">{t('Haftalik dars jadvali')}</h2>
                 <div className="mt-3 grid gap-2">
                   {scheduleEntries.map((lesson) => (
@@ -2231,6 +2337,9 @@ export default function MainApp() {
                     </ActionButton>
                   </div>
                 ) : <h2 className="font-bold">{t('Davomat')}</h2>}
+                {role === 'reception' && (
+                  <p className="mt-2 text-xs text-[var(--mini-muted)]">{t('Qabulxona barcha guruhlar uchun qo‘lda davomat kiritadi. Face ID sozlamalari egada.')}</p>
+                )}
                 {(FACE_ID_ENABLED ? manualAttendanceOpen : true) && <form id="mini-attendance-form" className="mt-4 grid gap-3" onSubmit={saveAttendance}>
                   <label className="mini-field"><span>{t('Guruh')}</span><select value={attendanceForm.groupId} onChange={(event) => setAttendanceForm({ ...attendanceForm, groupId: event.target.value, studentId: '' })} required>
                     <option value="">{t('Guruhni tanlang')}</option>
@@ -2248,8 +2357,18 @@ export default function MainApp() {
                 </form>}
               </Panel>
             )}
-            <div className="mt-4 grid gap-3">
-              {attendance.map((item) => (
+            <Panel>
+              <h2 className="font-bold">{student ? t('Davomat tarixi') : t('Barcha yozuvlar')}</h2>
+              {!(teacher ? visibleAttendance : attendance).length && !loading && todayLessons.length > 0 && (
+                <p className="mt-2 text-sm text-[var(--mini-muted)]">
+                  {student
+                    ? t('Davomat o‘qituvchi yoki Face ID orqali belgilanadi. Hozircha yozuv yo‘q.')
+                    : t('Bugungi darslar bo‘lsa ham yozuvlar hali kiritilmagan bo‘lishi mumkin.')}
+                </p>
+              )}
+            </Panel>
+            <div className="grid gap-3">
+              {(teacher ? visibleAttendance : attendance).map((item) => (
                 <Panel key={item.id}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -2264,7 +2383,7 @@ export default function MainApp() {
                   </div>
                 </Panel>
               ))}
-              {!attendance.length && !loading && <Panel>{t('Davomat yozuvlari topilmadi.')}</Panel>}
+              {!(teacher ? visibleAttendance : attendance).length && !loading && <Panel>{t('Davomat yozuvlari topilmadi.')}</Panel>}
             </div>
           </section>
         )}
@@ -2338,6 +2457,7 @@ export default function MainApp() {
               <h2 className="font-bold">{editingStudentId ? t('O‘quvchini tahrirlash') : t('Yangi o‘quvchi')}</h2>
               <form id="mini-student-form" className="mt-3 grid gap-3" onSubmit={saveStudent}>
                 <label className="mini-field"><span>{t('Ism va familiya')}</span><input value={studentForm.name} onChange={(event) => setStudentForm((current) => ({ ...current, name: event.target.value, username: current.autoUsername ? loginBaseFromName(event.target.value) : current.username }))} required /></label>
+                <label className="mini-field"><span>{t('Sharif')}</span><input value={studentForm.patronymic} onChange={(event) => setStudentForm({ ...studentForm, patronymic: event.target.value })} minLength={2} required /></label>
                 <label className="mini-field"><span>{t('Telefon')}</span><input type="tel" value={studentForm.phone} onChange={(event) => setStudentForm({ ...studentForm, phone: event.target.value })} required /></label>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="mini-field"><span>{t('Ota telefoni')}</span><input type="tel" value={studentForm.fatherPhone} onChange={(event) => setStudentForm({ ...studentForm, fatherPhone: event.target.value })} /></label>
@@ -2372,7 +2492,7 @@ export default function MainApp() {
                 {FACE_ID_ENABLED && !editingStudentId && <FaceCapture key={faceCaptureKey} labels={faceLabels} onChange={setFaceShots} disabled={busy} />}
                 <div className="flex flex-wrap gap-2">
                   <ActionButton type="submit" disabled={busy}>{busy ? t('Saqlanmoqda…') : editingStudentId ? t('Saqlash') : t('Qo‘shish')}</ActionButton>
-                  {editingStudentId && <ActionButton className="mini-secondary" disabled={busy} onClick={() => { setEditingStudentId(null); setStudentGroupsForm([]); setStudentForm({ name: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true }) }}>{t('Bekor qilish')}</ActionButton>}
+                  {editingStudentId && <ActionButton className="mini-secondary" disabled={busy} onClick={() => { setEditingStudentId(null); setStudentGroupsForm([]); setStudentForm({ name: '', patronymic: '', phone: '', fatherPhone: '', motherPhone: '', groupId: '', username: '', password: '', autoUsername: true }) }}>{t('Bekor qilish')}</ActionButton>}
                 </div>
               </form>
             </Panel>

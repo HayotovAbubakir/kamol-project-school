@@ -20,3 +20,12 @@ crons = ["* * * * *"]
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "kamol-files"
+
+# HR Yordamchi (secretlar: HR_YORDAMCHI_LOGIN, HR_YORDAMCHI_PASSWORD)
+[vars]
+# api.hyordamchi.uz ba’zi muhitlarda 401; maktab hisobi api.hryordamchi.uz da tekshirilgan.
+HR_YORDAMCHI_API_BASE_URL = "https://api.hryordamchi.uz"
+HR_YORDAMCHI_UTC = "+05:00"
+HR_SYNC_ENABLED = "true"
+HR_YORDAMCHI_API_FALLBACK_URL = "https://api.hyordamchi.uz"
+HR_YORDAMCHI_FILES_BASE_URL = "https://s3.nasiyasavdo.uz"

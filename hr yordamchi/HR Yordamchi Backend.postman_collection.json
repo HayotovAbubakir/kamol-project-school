@@ -1,0 +1,2500 @@
+{
+  "info": {
+    "_postman_id": "1b49d8e0-b285-49d3-a97b-6798a7ec3212",
+    "name": "HR Yordamchi Backend",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "35111733",
+    "_collection_link": "https://go.postman.co/collection/35111733-1b49d8e0-b285-49d3-a97b-6798a7ec3212?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"employee_login\": \"ZakiyDev\",\r\n    \"employee_password\": \"12345678@!\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/auth/login",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Employees",
+      "item": [
+        {
+          "name": "GET Employees",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees?page=1&limit=25",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Employee By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees/by-id/d2bea4ec-7de5-4749-a010-a35edbde2a3b",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "by-id",
+                "d2bea4ec-7de5-4749-a010-a35edbde2a3b"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Search Filter Employees",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"search\": \"Fayzulloh\"\n    // \"employee_age_start\": 10,\n    // \"employee_age_end\": 20\n    // \"employee_gender\": \"male\",\n    // \"employee_status\": \"inactive\",\n    // \"branch\": [\"1a4c4f63-54d5-4ce8-ac98-e0fed0601d6c\"]\n    // \"region\": []\n    // \"district\": [\"d7f0d482-e3d8-4bd0-808e-9081cde7ca25\"],\n    // \"street\": [\"4b3a9729-9d52-4451-bb0f-5c9da20b17b9\"],\n    // \"workshift\": [\"68829098-b780-461d-b372-4db61f8b16d8\"],\n    // \"role\": [\"e5e429f2-b35b-4970-ab01-b97d43186fd8\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees/search-filter?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "search-filter"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Create Employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"employee_first_name\": \"Ziyodulloh\",\n    \"employee_last_name\": \"Ma'murov\",\n    \"employee_father_name\": \"Zikrulloh o'g'li\",\n    \"employee_birth_date\": \"24.05.2013\",\n    \"employee_gender\": true,\n    \"employee_main_phone_number\": \"998128596033\",\n    \"employee_optional_phone_number\": \"998908877887\",\n    \"employee_phone_number_enabled_sms\": [],\n    \"employee_is_admin\": false,\n    \"employee_login\": \"ZakiyDev\",\n    \"employee_password\": \"1571515z\",\n    \"employee_img\": \"61cbedca-7bd5-4585-aaed-dcda2556efed\",\n    \"employee_home_number\": \"13 a\",\n    \"employee_description\": \"Man Backend Dasturchiman\",\n    \"role_id\": \"87011b2f-d2c3-4ba2-8097-65b913638028\",\n    \"workshift_id\": \"515b7ad6-dab6-473f-af7b-34d071282d17\",\n    \"department_id\": \"00882b37-241a-422e-bc6c-99b0226c6a0f\",\n    \"branch_id\": \"4906b5df-1ef2-4443-a32b-e777ba94e341\",\n    \"street_id\": \"296da7a4-737e-4f13-b630-181edcdd13e3\",\n    \"district_id\": \"0dabed5c-a77e-40ef-a686-9b48d82cd304\",\n    \"region_id\": \"5b9c2144-78f9-4d2f-a537-5a49d55d5bc9\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees/create",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "create"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Update Employee",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"employee_first_name\": \"\",\n    \"employee_last_name\": \"\",\n    \"employee_father_name\": \"\",\n    \"employee_birth_date\": \"\",\n    \"employee_gender\": true,\n    \"employee_main_phone_number\": \"\",\n    \"employee_optional_phone_number\": \"\",\n    \"employee_phone_number_enabled_sms\": [\"main\"],\n    \"employee_is_admin\": true,\n    \"employee_login\": \"\",\n    \"employee_password\": \"\",\n    \"employee_home_number\": \"\",\n    \"employee_description\": \"\",\n    \"role_id\": \"\",\n    \"workshift_id\": \"\",\n    \"department_id\": \"\",\n    \"branch_id\": \"\",\n    \"region_id\": \"\",\n    \"district_id\": \"\",\n    \"street_id\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees/update/113cd7aa-89ae-4b57-8c45-acb7e9710567",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "update",
+                "113cd7aa-89ae-4b57-8c45-acb7e9710567"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Employee Restore",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees/restore/e9f63aa8-d571-4ddb-8744-954d33943a03",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "restore",
+                "e9f63aa8-d571-4ddb-8744-954d33943a03"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE Employee Delete",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/employees/delete/e9f63aa8-d571-4ddb-8744-954d33943a03",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "employees",
+                "delete",
+                "e9f63aa8-d571-4ddb-8744-954d33943a03"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Branches",
+      "item": [
+        {
+          "name": "GET Branches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/branches?page=1&limit=25",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "branches"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Branch By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/branches/4906b5df-1ef2-4443-a32b-e777ba94e341",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "branches",
+                "4906b5df-1ef2-4443-a32b-e777ba94e341"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Monitoring",
+      "item": [
+        {
+          "name": "GET Monoitoring",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/monitoring?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "monitoring"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Monitoring Search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"search\": \"Zakiy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/monitoring/search?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "monitoring",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Monitoring Filter",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"attendance_time_start\": \"2026-04-12T10:01:00\"\n    // \"branch_id\": [\"\"],\n    // \"employee_id\": [\"0b9b200f-97df-40eb-a203-70c57a764314\"]\n    // \"attendance_type\": \"checkOut\"\n    // \"attendance_time_end\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/monitoring/filter?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "monitoring",
+                "filter"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Monitoring Search Filter",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"search\": \"checkIn\"\n    // \"attendance_time_start\": \"2025-06-09T10:01:00\",\n    // \"branch_id\": [\"\"],\n    // \"employee_id\": [\"\"],\n    // \"attendance_type\": \"\",\n    // \"attendance_time_end\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/monitoring/search-filter?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "monitoring",
+                "search-filter"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Devices",
+      "item": [
+        {
+          "name": "GET Devices",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/devices?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "devices"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Devices By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/devices/by-id/c6f82e2c-a66c-4d2d-8f90-0f9f02843924?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "devices",
+                "by-id",
+                "c6f82e2c-a66c-4d2d-8f90-0f9f02843924"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Roles",
+      "item": [
+        {
+          "name": "GET Roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles?page=1&limit=25",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Roles All",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles/all",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles",
+                "all"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Role By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles/by-id/75509cb7-b635-4823-b0e2-c54f74e40776",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles",
+                "by-id",
+                "75509cb7-b635-4823-b0e2-c54f74e40776"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Get Roles Search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"search\": \"mobil\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles/search?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Create Role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"role_name\": \"Mobil Dastruchi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles/create",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles",
+                "create"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Update Role",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"role_name\": \"Hr\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles/update/16c2f1ac-30f8-4a08-9f97-12aaed74ce70",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles",
+                "update",
+                "16c2f1ac-30f8-4a08-9f97-12aaed74ce70"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE Role",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/roles/delete/16c2f1ac-30f8-4a08-9f97-12aaed74ce70",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "roles",
+                "delete",
+                "16c2f1ac-30f8-4a08-9f97-12aaed74ce70"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Workshifts",
+      "item": [
+        {
+          "name": "GET Workshifts",
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          },
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"workshift_name\": null,\r\n    \"workshift_come_time\": null,\r\n    \"workshift_come_time_sms\": null,\r\n    \"workshift_leave_time\": null,\r\n    \"workshift_leave_time_sms\": null,\r\n    \"workshift_lunch_time\": null,\r\n    \"workshift_come_text\": null,\r\n    \"workshift_leave_text\": null,\r\n    \"workshift_ifnot_come_text\": null,\r\n    \"workshift_ifnot_leave_text\": null\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts?page=1&limit=1",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET All Workshifts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbXBsb3llZUlkIjoiMWM2NDczZjUtZjViNS00OTQ2LTkyOGMtZmUxYmQ1YjE3ZjZhIiwiaWF0IjoxNzY3NDIzMzY1LCJleHAiOjQzNTk0MjMzNjV9.uhbChcb2gJavyQwp6QIBl-rFTWb8xLQwSnGtLiZU9Lc",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts/all?term",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts",
+                "all"
+              ],
+              "query": [
+                {
+                  "key": "term",
+                  "value": null
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Workshift By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts/by-id/68829098-b780-461d-b372-4db61f8b16d8",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts",
+                "by-id",
+                "68829098-b780-461d-b372-4db61f8b16d8"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Workshifts Search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"search\": \"Mir\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts/search?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Create Workshift",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"workshift_name\": \"Mir Kosmonavt\",\n    \"workshift_come_time\": \"08:30\",\n    \"workshift_come_time_sms\": \"08:40\",\n    \"workshift_leave_time\": \"18:00\",\n    \"workshift_leave_time_sms\": \"18:10\",\n    \"workshift_lunch_time\": \"00:00\",\n    \"workshift_come_text\": \"Assalamu Alaykum Siz Keldingiz\",\n    \"workshift_leave_text\": \"Assalamu Alaykum Siz Ketdingiz\",\n    \"workshift_ifnot_come_text\": \"Assalamu Alaykum Siz Kelmadingiz\",\n    \"workshift_ifnot_leave_text\": \"Assalamu Alaykum Siz Ketmadingiz\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts/create",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts",
+                "create"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update workshift",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"workshift_name\": \"Mir\",\r\n    \"workshift_come_time\": \"12:30\",\r\n    \"workshift_come_time_sms\": \"12:40\",\r\n    \"workshift_leave_time\": \"19:30\",\r\n    \"workshift_leave_time_sms\": \"19:40\",\r\n    \"workshift_lunch_time\": \"01:00\",\r\n    \"workshift_come_text\": \"test uchun\",\r\n    \"workshift_leave_text\": \"test uchun\",\r\n    \"workshift_ifnot_come_text\": \"test uchun\",\r\n    \"workshift_ifnot_leave_text\": \"test uchun\"\r\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts/update/93dd9a66-a1e4-41ac-b5ff-ab43af59726b",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts",
+                "update",
+                "93dd9a66-a1e4-41ac-b5ff-ab43af59726b"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE Workshift",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\r\n    \"workshift_name\": \"Mir\",\r\n    \"workshift_come_time\": \"12:30\",\r\n    \"workshift_come_time_sms\": \"12:40\",\r\n    \"workshift_leave_time\": \"19:30\",\r\n    \"workshift_leave_time_sms\": \"19:40\",\r\n    \"workshift_lunch_time\": \"01:00\",\r\n    \"workshift_come_text\": \"test uchun\",\r\n    \"workshift_leave_text\": \"test uchun\",\r\n    \"workshift_ifnot_come_text\": \"test uchun\",\r\n    \"workshift_ifnot_leave_text\": \"test uchun\"\r\n}"
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/workshifts/delete/93dd9a66-a1e4-41ac-b5ff-ab43af59726b",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "workshifts",
+                "delete",
+                "93dd9a66-a1e4-41ac-b5ff-ab43af59726b"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Departments",
+      "item": [
+        {
+          "name": "GET Departments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Departments All",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments/all",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments",
+                "all"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "GET Departments By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments/ed2901dd-7a52-4913-9fd7-d272684fd60f",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments",
+                "ed2901dd-7a52-4913-9fd7-d272684fd60f"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Departments By Search",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"search\": \"yurid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments/search?page=1&limit=20",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "POST Create Department",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"department_name\": \"Marketing Bo'limi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments/create",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments",
+                "create"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "PATCH Update Department",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"department_name\": \"Yuridik\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments/update/004fd6c3-c758-4a1f-9885-836baf165005",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments",
+                "update",
+                "004fd6c3-c758-4a1f-9885-836baf165005"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE Department",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{DOMAIN}}/api/departments/delete/a9a0fa75-ca9e-4d60-9a28-eb212db659bb",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "departments",
+                "delete",
+                "a9a0fa75-ca9e-4d60-9a28-eb212db659bb"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Addresses",
+      "item": [
+        {
+          "name": "Address Region",
+          "item": [
+            {
+              "name": "GET Address Region",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions?page=1&limit=20",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address Region All",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions/all",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions",
+                    "all"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET  Address Region By ID",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions/by-id/7c7a5ef9-092e-4dac-af4b-36323f97c8d2",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions",
+                    "by-id",
+                    "7c7a5ef9-092e-4dac-af4b-36323f97c8d2"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "POST Address Regions Search",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"search\": \"andi\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions/search?page=1&limit=20",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions",
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "POST Create Address Region",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"region_name\": \"Buxoro\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions/create",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions",
+                    "create"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "PATCH Update Address Region",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"region_name\": \"Namangan\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions/update/8369a6e8-b264-4833-b273-19ae76ac0869",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions",
+                    "update",
+                    "8369a6e8-b264-4833-b273-19ae76ac0869"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "DELETE Address Region",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/regions/delete/0e94fe34-2d58-42f6-acd9-23c464edbf7e",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "regions",
+                    "delete",
+                    "0e94fe34-2d58-42f6-acd9-23c464edbf7e"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Address Districts",
+          "item": [
+            {
+              "name": "GET Address Districts",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts?limit=25&page=1&region_id=5b9c2144-78f9-4d2f-a537-5a49d55d5bc9",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "25"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "region_id",
+                      "value": "5b9c2144-78f9-4d2f-a537-5a49d55d5bc9"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address All",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"region_id\": [\"5b9c2144-78f9-4d2f-a537-5a49d55d5bc9\", \"3b215f54-ecdf-4f3c-9927-ed627c932503\"]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts/all",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts",
+                    "all"
+                  ],
+                  "query": [
+                    {
+                      "key": "term",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "region_id",
+                      "value": "5b9c2144-78f9-4d2f-a537-5a49d55d5bc9",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address Districts By ID",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts/by-id/0dabed5c-a77e-40ef-a686-9b48d82cd304",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts",
+                    "by-id",
+                    "0dabed5c-a77e-40ef-a686-9b48d82cd304"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "POST Address Districts Search",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"search\": \"Qo\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts/search?limit=25&page=1&region_id=4e31e92c-850e-4949-9fb8-804bdb2a8cd6",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts",
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "25"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "region_id",
+                      "value": "4e31e92c-850e-4949-9fb8-804bdb2a8cd6"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "POST Create Address Districts",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"region_id\": \"7c7a5ef9-092e-4dac-af4b-36323f97c8d2\",\n    \"district_name\": \"Bobur\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts/create",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts",
+                    "create"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "PATCH Update Address District",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"district_name\": \"tashken\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts/update/e3078326-bb20-4e4c-b92e-9b412c5208a7",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts",
+                    "update",
+                    "e3078326-bb20-4e4c-b92e-9b412c5208a7"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "DELETE Address Districts Delete",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts/delete/e3078326-bb20-4e4c-b92e-9b412c5208a7",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts",
+                    "delete",
+                    "e3078326-bb20-4e4c-b92e-9b412c5208a7"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address Districts Full",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/districts-full",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "districts-full"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Address Streets",
+          "item": [
+            {
+              "name": "GET Address Streets",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets?page=1&limit=20&district_id=d7f0d482-e3d8-4bd0-808e-9081cde7ca25",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    },
+                    {
+                      "key": "district_id",
+                      "value": "d7f0d482-e3d8-4bd0-808e-9081cde7ca25"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address Streets All",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    // \"district_id\": [\"0dabed5c-a77e-40ef-a686-9b48d82cd304\"]\n    \"region_id\": [\"5b9c2144-78f9-4d2f-a537-5a49d55d5bc9\"]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets/all",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets",
+                    "all"
+                  ],
+                  "query": [
+                    {
+                      "key": "term",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "district_id",
+                      "value": "d7f0d482-e3d8-4bd0-808e-9081cde7ca25",
+                      "disabled": true
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address Streets By ID",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets/by-id/4b3a9729-9d52-4451-bb0f-5c9da20b17b9",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets",
+                    "by-id",
+                    "4b3a9729-9d52-4451-bb0f-5c9da20b17b9"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "POST Address Streets Search",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"search\": \"Test\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets/search?page=1&limit=20&district_id=0dabed5c-a77e-40ef-a686-9b48d82cd304",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets",
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    },
+                    {
+                      "key": "district_id",
+                      "value": "0dabed5c-a77e-40ef-a686-9b48d82cd304"
+                    }
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "POST Address Street Create",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\r\n    \"street_name\": \"Test\",\r\n    \"district_id\": \"172502da-e4c9-4faf-a206-86c7091c6ffb\"\r\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets/create",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets",
+                    "create"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "PATCH Address Streets Update",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n    \"street_name\": \"Vatan Ko'chasi\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets/update/4b3a9729-9d52-4451-bb0f-5c9da20b17b9",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets",
+                    "update",
+                    "4b3a9729-9d52-4451-bb0f-5c9da20b17b9"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "DELETE Address Street Delete",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets/delete/8c76b91c-6336-4fb5-a499-7875f1f889b9",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets",
+                    "delete",
+                    "8c76b91c-6336-4fb5-a499-7875f1f889b9"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "GET Address Streets Full",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "{{TOKEN}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "utc",
+                    "value": "{{UTC}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{DOMAIN}}/api/address/streets-full",
+                  "host": [
+                    "{{DOMAIN}}"
+                  ],
+                  "path": [
+                    "api",
+                    "address",
+                    "streets-full"
+                  ]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Services",
+      "item": [
+        {
+          "name": "POST Get File Upload Access",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "{{TOKEN}}",
+                "type": "text"
+              },
+              {
+                "key": "utc",
+                "value": "{{UTC}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"upload_count\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/services/upload-access",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "services",
+                "upload-access"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

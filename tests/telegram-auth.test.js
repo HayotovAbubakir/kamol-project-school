@@ -37,7 +37,7 @@ describe('Telegram Mini App authentication data', () => {
     const now = 1_800_000_000
     const valid = await signedInitData(now)
     expect(await verifyTelegramInitData(`${valid}&user=%7B%7D`, botToken, now)).toBeNull()
-    expect(await verifyTelegramInitData(await signedInitData(now - 3601), botToken, now)).toBeNull()
+    expect(await verifyTelegramInitData(await signedInitData(now - 86_401), botToken, now)).toBeNull()
     expect(await verifyTelegramInitData(await signedInitData(now + 61), botToken, now)).toBeNull()
   })
 

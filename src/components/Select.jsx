@@ -6,7 +6,12 @@ import { cn } from '../lib/utils'
 /**
  * Custom select — native OS popup o‘rniga app dizaynidagi menyu.
  * API: value, onChange({ target: { value } }), options: [{ value, label, disabled? }]
+ *
+ * Option tanlanganda menyu mousedown da yopilmasin: aks holda click pastdagi
+ * tugmaga (masalan «O‘zgartirish») tushib ketadi.
  */
+export let lastSelectCloseAt = 0
+
 export default function Select({
   value,
   onChange,
@@ -60,7 +65,7 @@ export default function Select({
       bottom: openUp ? viewportH - rect.top + 6 : undefined,
       // Never taller than the room on that side, otherwise the last options sit off-screen.
       maxHeight: Math.max(120, Math.min(280, (openUp ? rect.top : spaceBelow) - 14)),
-      zIndex: 1400,
+      zIndex: 2100,
     })
   }
 
@@ -144,8 +149,15 @@ export default function Select({
                     aria-selected={active}
                     disabled={opt.disabled}
                     className={cn('ui-select-option', active && 'is-active')}
-                    onClick={() => {
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                    }}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
                       if (opt.disabled) return
+                      lastSelectCloseAt = Date.now()
                       emit(opt.value)
                       setOpen(false)
                     }}

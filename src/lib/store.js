@@ -6,7 +6,11 @@ import { groupFeeForMonth } from '../../shared/fees.js'
 
 /** Dars slotidagi o‘qituvchi (slot > guruh fallback) */
 export function slotTeacherId(slot, group = null) {
-  return slot?.teacherId || slot?.teacher_id || group?.teacherId || group?.teacher_id || null
+  if (slot != null && (Object.hasOwn(slot, 'teacherId') || Object.hasOwn(slot, 'teacher_id'))) {
+    const id = slot.teacherId ?? slot.teacher_id ?? null
+    return id || null
+  }
+  return group?.teacherId || group?.teacher_id || null
 }
 
 export function groupTeacherIds(group) {

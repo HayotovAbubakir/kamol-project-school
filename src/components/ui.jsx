@@ -5,7 +5,9 @@ import { Search, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '../lib/utils'
+import { isUiMinimal } from '../lib/uiMotion.js'
 import { useLanguage } from '../context/LanguageContext'
+import { useWidgetEditing } from './home/WidgetBoard.jsx'
 import GlassPane from './GlassPane'
 
 export function PageHeader({ title, badge, subtitle, actions }) {
@@ -112,42 +114,47 @@ export function StatCard({
 }) {
   const colors = TONE_MAP[tone] || TONE_MAP.default
   const zero = isZeroValue(value)
+  const editing = useWidgetEditing()
+  const handleClick = editing ? undefined : onClick
 
   return (
-    <MagneticCard
+    <Card
       className={cn(
         'stat-card',
         'stat-card-premium',
         featured && 'stat-card-featured',
         zero && 'stat-card-zero',
-        onClick && 'stat-card-clickable',
+        handleClick && 'stat-card-clickable',
         className,
       )}
-      onClick={onClick}
+      onClick={handleClick}
+      role={handleClick ? 'button' : undefined}
+      tabIndex={handleClick ? 0 : undefined}
     >
-      <div className="stat-card-glow" aria-hidden />
-      <div className="stat-card-top">
-        {Icon && (
-          <div className="stat-icon" style={{ background: colors.bg, color: colors.color }}>
-            <Icon size={18} strokeWidth={2.2} />
+      <div className="stat-card-copy">
+        <div className="stat-card-value-row">
+          <div className="stat-card-value" style={{ color: valueColor(tone, featured) }}>
+            <AnimatedValue value={value} />
+          </div>
+          {delta != null && (
+            <span className={`stat-delta ${delta >= 0 ? 'up' : 'down'}`}>
+              {delta > 0 ? '+' : ''}{delta}%
+            </span>
+          )}
+        </div>
+        <div className="stat-card-label">{label}</div>
+        {(sparkline?.length > 1) && (
+          <div className="stat-card-row">
+            <MiniSparkline points={sparkline} />
           </div>
         )}
-        {delta != null && (
-          <span className={`stat-delta ${delta >= 0 ? 'up' : 'down'}`}>
-            {delta > 0 ? '+' : ''}{delta}%
-          </span>
-        )}
       </div>
-      <div className="stat-card-value" style={{ color: valueColor(tone, featured) }}>
-        <AnimatedValue value={value} />
-      </div>
-      <div className="stat-card-label">{label}</div>
-      {(sparkline?.length > 1) && (
-        <div className="stat-card-row">
-          <MiniSparkline points={sparkline} />
+      {Icon ? (
+        <div className="stat-icon" style={{ background: colors.bg, color: colors.color }}>
+          <Icon size={18} strokeWidth={2.2} />
         </div>
-      )}
-    </MagneticCard>
+      ) : null}
+    </Card>
   )
 }
 
@@ -205,41 +212,12 @@ export function ListSearch({ value, onChange, placeholder, 'aria-label': ariaLab
 }
 
 export function MasterDetail({ list, detail }) {
-  const shellRef = useRef(null)
-  const panelRef = useRef(null)
-
-  useEffect(() => {
-    const shell = shellRef.current
-    const panel = panelRef.current
-    if (!shell || !panel) return undefined
-
-    const syncHeight = () => {
-      shell.style.height = ''
-      shell.style.maxHeight = ''
-      if (window.matchMedia('(max-width: 900px)').matches) {
-        shell.style.minHeight = ''
-        return
-      }
-      const h = Math.ceil(panel.getBoundingClientRect().height)
-      shell.style.minHeight = h > 0 ? `${h}px` : ''
-    }
-
-    syncHeight()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncHeight) : null
-    ro?.observe(panel)
-    window.addEventListener('resize', syncHeight)
-    return () => {
-      ro?.disconnect()
-      window.removeEventListener('resize', syncHeight)
-    }
-  }, [list, detail])
-
   return (
     <div className="master-detail">
-      <div className="master-list-shell" ref={shellRef}>
+      <div className="master-list-shell">
         <div className="master-list">{list}</div>
       </div>
-      <div className="master-detail-panel" ref={panelRef}>{detail}</div>
+      {detail ? <div className="master-detail-panel">{detail}</div> : null}
     </div>
   )
 }
@@ -329,6 +307,34 @@ export function Modal({ open, title, children, onClose, actions, size = 'sm' }) 
 
   if (typeof document === 'undefined') return null
 
+  const plain = isUiMinimal()
+
+  if (plain) {
+    return createPortal(
+      open ? (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onClose?.()
+          }}
+        >
+          <div
+            className={`modal-panel${size === 'lg' ? ' modal-panel-lg' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            {title && <h2 className="modal-title">{title}</h2>}
+            <div className="modal-body" ref={bodyRef}>{children}</div>
+            {actions && <div className="modal-actions">{actions}</div>}
+          </div>
+        </div>
+      ) : null,
+      document.body,
+    )
+  }
+
   return createPortal(
     <AnimatePresence>
       {open ? (
@@ -395,16 +401,29 @@ export function GlowButton({
   asChild = false,
   ...props
 }) {
-  const Comp = asChild ? Slot : motion.button
+  const minimal = isUiMinimal()
+  if (minimal || asChild) {
+    const Comp = asChild ? Slot : 'button'
+    return (
+      <Comp
+        type={asChild ? undefined : 'button'}
+        className={cn(buttonVariants({ variant, size }), 'glow-btn-static', className)}
+        {...props}
+      >
+        {children}
+      </Comp>
+    )
+  }
   return (
-    <Comp
-      type={asChild ? undefined : 'button'}
+    <motion.button
+      type="button"
       className={cn(buttonVariants({ variant, size }), className)}
-      {...(!asChild ? { whileHover: { scale: 1.02 }, whileTap: { scale: 0.98 } } : {})}
+      whileHover={{ scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
       {...props}
     >
-      {!asChild && <span className="glow-btn-shine" />}
+      <span className="glow-btn-shine" />
       {children}
-    </Comp>
+    </motion.button>
   )
 }

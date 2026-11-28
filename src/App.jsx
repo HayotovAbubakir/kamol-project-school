@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AuthGuard from './components/AuthGuard'
 import AppShell from './components/AppShell'
@@ -6,8 +6,7 @@ import PasswordResetGate from './components/PasswordResetGate'
 import { AuthProvider } from './context/AuthContext'
 import { DataProvider } from './context/DataContext'
 import { NotificationProvider } from './context/NotificationContext'
-
-const Login = lazy(() => import('./pages/Login'))
+import Login from './pages/Login'
 const AdminGroups = lazy(() => import('./pages/admin/Groups'))
 const AdminStudents = lazy(() => import('./pages/admin/Students'))
 const AdminTeachers = lazy(() => import('./pages/admin/Teachers'))
@@ -34,12 +33,6 @@ export default function App() {
       <DataProvider>
         <NotificationProvider>
         <PasswordResetGate />
-        <Suspense fallback={(
-          <div className="app-loader" role="status" aria-live="polite">
-            <div className="app-loader-spinner" aria-hidden="true" />
-            <p className="app-loader-label">Yuklanmoqda…</p>
-          </div>
-        )}>
         <Routes>
           <Route path="/login" element={<Login />} />
 
@@ -104,7 +97,6 @@ export default function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
-        </Suspense>
         </NotificationProvider>
       </DataProvider>
     </AuthProvider>

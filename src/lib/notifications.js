@@ -1,7 +1,16 @@
 import { AlertTriangle, CalendarDays, ClipboardCheck, Users, Wallet } from 'lucide-react'
 import { getDebtorCount, getFrequentAbsenteeCount, getTodayLessons } from './analytics'
 import { groupHasTeacherAssigned } from './store'
-import { currentMonthYear, todayISO } from './utils'
+import { currentMonthYear, schoolDayISO, todayISO } from './utils'
+
+export function notificationDayISO(item) {
+  if (!item) return ''
+  if (item.createdAt) return schoolDayISO(item.createdAt)
+  if (item.month && item.year) {
+    return `${item.year}-${String(item.month).padStart(2, '0')}-01`
+  }
+  return ''
+}
 
 export const NOTIF_ICONS = {
   debtors: Wallet,
@@ -91,24 +100,66 @@ export function buildStaffNotifications(data, t, monthYear = currentMonthYear())
   return list
 }
 
-export function playNotificationSound() {
+let audioCtx = null
+let pendingBeep = false
+let audioUnlockBound = false
+
+function beep(ctx) {
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(880, ctx.currentTime)
+  osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.12)
+  gain.gain.setValueAtTime(0.0001, ctx.currentTime)
+  gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02)
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28)
+  osc.connect(gain)
+  gain.connect(ctx.destination)
+  osc.start()
+  osc.stop(ctx.currentTime + 0.3)
+}
+
+function unlockNotificationAudio() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext
     if (!Ctx) return
-    const ctx = new Ctx()
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(880, ctx.currentTime)
-    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.12)
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02)
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.28)
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.start()
-    osc.stop(ctx.currentTime + 0.3)
-    osc.onended = () => ctx.close().catch(() => {})
+    if (!audioCtx) audioCtx = new Ctx()
+    const playPending = () => {
+      if (pendingBeep && audioCtx?.state === 'running') {
+        pendingBeep = false
+        beep(audioCtx)
+      }
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().then(playPending).catch(() => {})
+      return
+    }
+    playPending()
+  } catch {
+    /* ignore */
+  }
+}
+
+function bindAudioUnlock() {
+  if (audioUnlockBound || typeof window === 'undefined') return
+  audioUnlockBound = true
+  const once = () => {
+    window.removeEventListener('pointerdown', once)
+    window.removeEventListener('keydown', once)
+    unlockNotificationAudio()
+  }
+  window.addEventListener('pointerdown', once, { once: true })
+  window.addEventListener('keydown', once, { once: true })
+}
+
+export function playNotificationSound() {
+  bindAudioUnlock()
+  try {
+    if (!audioCtx || audioCtx.state !== 'running') {
+      pendingBeep = true
+      return
+    }
+    beep(audioCtx)
   } catch {
     /* ignore */
   }

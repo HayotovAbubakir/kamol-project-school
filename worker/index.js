@@ -12,11 +12,13 @@ import {
   handleFacePhoto,
   handleFaceStaffRoutes,
 } from './face-id.js'
+import { enqueueHrStudentJob, hrIntegrationEnabled, runHrScheduledTasks } from './hr-yordamchi/index.js'
 import { canAccessEndpoint, canAccessTable as roleCanAccessTable } from '../shared/role-permissions.js'
 import { isValidLogin, loginBaseFromName } from '../shared/account-credentials.js'
 import {
   findDateScheduleConflict,
   getEffectiveLesson,
+  laterWeeklyChangeIds,
   normalizeScheduleWeekdays,
   timeToMinutes,
 } from '../shared/schedule.js'
@@ -33,10 +35,10 @@ const WRITABLE = new Set([...TABLES].filter((table) => !READ_ONLY.has(table)))
 const STAFF = new Set(['owner', 'reception'])
 const PASSWORD_ITERATIONS = 100000
 const COLUMNS = {
-  profiles: ['id', 'username', 'name', 'role', 'teacher_id', 'student_id', 'telegram_id', 'phone', 'created_at', 'is_active'],
-  teachers: ['id', 'name', 'phone', 'subject', 'monthly_salary', 'telegram_id', 'created_at'],
+  profiles: ['id', 'username', 'name', 'patronymic', 'role', 'teacher_id', 'student_id', 'telegram_id', 'phone', 'created_at', 'is_active'],
+  teachers: ['id', 'name', 'patronymic', 'phone', 'subject', 'monthly_salary', 'telegram_id', 'created_at'],
   groups: ['id', 'name', 'teacher_id', 'monthly_fee', 'schedule', 'created_at'],
-  students: ['id', 'name', 'phone', 'parent_phone', 'monthly_fee', 'joined_at', 'public_code', 'login', 'telegram_id', 'created_at'],
+  students: ['id', 'name', 'patronymic', 'phone', 'parent_phone', 'monthly_fee', 'joined_at', 'public_code', 'login', 'telegram_id', 'created_at'],
   telegram_links: ['chat_id', 'student_id', 'linked_at'],
   group_students: ['group_id', 'student_id'],
   group_fee_history: ['id', 'group_id', 'monthly_fee', 'valid_from', 'created_at'],
@@ -1062,8 +1064,12 @@ async function canRead(env, profile, table, row, cache = null) {
     return false
   }
   if (table === 'groups') {
+    if (['owner', 'reception'].includes(profile.role)) return true
     if (profile.role === 'teacher') return (await ownedGroupIds(env, profile, cache)).includes(row.id)
-    return (await membershipGroupIds(env, profile.student_id, cache)).includes(row.id)
+    if (profile.role === 'student') {
+      return (await membershipGroupIds(env, profile.student_id, cache)).includes(row.id)
+    }
+    return false
   }
   if (table === 'students') {
     if (profile.role === 'student') return row.id === profile.student_id
@@ -1079,8 +1085,12 @@ async function canRead(env, profile, table, row, cache = null) {
   }
   if (table === 'attendance') {
     if (profile.role === 'student') return row.student_id === profile.student_id
-    if (!(await ownedGroupIds(env, profile, cache)).includes(row.group_id)) return false
-    return (await membershipGroupIds(env, row.student_id, cache)).includes(row.group_id)
+    if (STAFF.has(profile.role)) return true
+    if (profile.role === 'teacher') {
+      if (!(await ownedGroupIds(env, profile, cache)).includes(row.group_id)) return false
+      return (await membershipGroupIds(env, row.student_id, cache)).includes(row.group_id)
+    }
+    return false
   }
   if (table === 'homework') {
     if (profile.role === 'student') return (await membershipGroupIds(env, profile.student_id, cache)).includes(row.group_id)
@@ -1102,8 +1112,15 @@ async function authorizeRow(env, profile, table, row, action) {
     if (action === 'update') return profile.id === row.id
     return action === 'delete' && canAccessEndpoint(profile.role, 'staff:manage') && row.id !== profile.id
   }
+  if (table === 'attendance' && ['insert', 'update', 'upsert', 'delete'].includes(action)) {
+    const member = await env.DB.prepare('SELECT 1 AS ok FROM group_students WHERE student_id = ? AND group_id = ? LIMIT 1')
+      .bind(row.student_id, row.group_id).first()
+    if (!member?.ok) return false
+    if (STAFF.has(profile.role)) return true
+    if (profile.role === 'teacher') return (await ownedGroupIds(env, profile)).includes(row.group_id)
+    return false
+  }
   if (canAccessEndpoint(profile.role, 'data:reception-row-write')) return true
-  if (table === 'attendance' && profile.role === 'teacher') return canRead(env, profile, table, row)
   if (table === 'homework' && profile.role === 'teacher') {
     return row.teacher_id === profile.teacher_id && (await ownedGroupIds(env, profile)).includes(row.group_id)
   }
@@ -1276,6 +1293,9 @@ const FACE_ID_LOCKED_MESSAGE = 'FACE_ID_LOCKED: Bu davomat Face ID orqali belgil
 
 /** Qo‘lda belgilangan davomat: manba `manual`; Face ID skani faqat aniq tasdiq bilan almashtiriladi. */
 async function prepareManualAttendance(env, row, overrideFace) {
+  const member = await env.DB.prepare('SELECT 1 AS ok FROM group_students WHERE student_id = ? AND group_id = ? LIMIT 1')
+    .bind(row.student_id, row.group_id).first()
+  if (!member?.ok) throw new Error('O‘quvchi bu guruhga biriktirilmagan.')
   row.source = 'manual'
   delete row.checked_in_at
   row.date ||= tashkentToday()
@@ -1368,6 +1388,19 @@ async function mutateRows(env, profile, body, service) {
       if (table === 'profiles') {
         await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(row.id).run()
       } else {
+        if (table === 'teachers') {
+          const linked = await env.DB.prepare('SELECT id FROM profiles WHERE teacher_id = ?').bind(row.id).all()
+          for (const profile of linked.results || []) {
+            try {
+              await env.DB.prepare('DELETE FROM accounts WHERE id = ?').bind(profile.id).run()
+            } catch {
+              await env.DB.batch([
+                env.DB.prepare('UPDATE accounts SET is_active = 0, session_version = session_version + 1 WHERE id = ?').bind(profile.id),
+                env.DB.prepare('UPDATE profiles SET teacher_id = NULL WHERE id = ?').bind(profile.id),
+              ])
+            }
+          }
+        }
         const primary = table === 'group_students'
           ? ['group_id', 'student_id']
           : table === 'telegram_links' ? ['chat_id'] : ['id']
@@ -1522,7 +1555,9 @@ async function telegramLogin(request, env) {
     return fail('Telegram orqali kirish sozlanmagan yoki so‘rov noto‘g‘ri.', 400)
   }
   const verified = await verifyTelegramInitData(parsed.data.initData, env.TELEGRAM_BOT_TOKEN)
-  if (!verified) return fail('Telegram sessiyasi yaroqsiz yoki eskirgan. Ilovani Telegram ichidan qayta oching.', 401)
+  if (!verified) {
+    return json({ error: 'Telegram sessiyasi eskirdi. Mini App\'ni yoping va botdan qayta oching.', code: 'TELEGRAM_SESSION_EXPIRED' }, 401)
+  }
 
   const telegramId = Number(verified.user.id)
   const matches = await env.DB.prepare(`SELECT DISTINCT p.*, a.password_reset_required, a.session_version
@@ -1576,7 +1611,10 @@ async function telegramPasswordLogin(request, env) {
   const verified = await verifyTelegramInitData(parsed.data.initData, env.TELEGRAM_BOT_TOKEN)
   const telegramId = Number(verified?.user?.id)
   const username = normalizeLogin(parsed.data.username)
-  if (!verified || !Number.isSafeInteger(telegramId) || !isValidLogin(username)) {
+  if (!verified) {
+    return json({ error: 'Telegram sessiyasi eskirdi. Mini App\'ni yoping va botdan qayta oching.', code: 'TELEGRAM_SESSION_EXPIRED' }, 401)
+  }
+  if (!Number.isSafeInteger(telegramId) || !isValidLogin(username)) {
     await logLoginFailure(env, request, username || 'invalid', telegramId || null)
     return fail('Login yoki parol noto‘g‘ri.', 401)
   }
@@ -1651,9 +1689,12 @@ async function uniqueUsername(env, name) {
 async function handleStaffAccounts(request, env, actor, pathname) {
   if (!actor || actor.role !== 'owner') return fail('Ruxsat yo‘q.', actor ? 403 : 401)
   if (request.method === 'GET' && pathname === '/api/staff') {
-    const rows = await env.DB.prepare(`SELECT p.id, p.username, p.name, p.phone, p.role, p.teacher_id,
-        p.telegram_id, a.is_active
-      FROM profiles p JOIN accounts a ON a.id = p.id
+    const rows = await env.DB.prepare(`SELECT p.id, p.username, p.name, p.patronymic, p.phone, p.role, p.teacher_id,
+        p.telegram_id, a.is_active,
+        CASE WHEN p.role = 'teacher' AND t.id IS NULL THEN 1 ELSE 0 END AS teacher_missing
+      FROM profiles p
+      JOIN accounts a ON a.id = p.id
+      LEFT JOIN teachers t ON t.id = p.teacher_id
       WHERE p.role IN ('teacher', 'reception') ORDER BY p.name COLLATE NOCASE`).all()
     return json({ data: rows.results || [] })
   }
@@ -1662,6 +1703,7 @@ async function handleStaffAccounts(request, env, actor, pathname) {
   if (request.method === 'POST' && pathname === '/api/staff') {
     const parsed = z.object({
       name: z.string().trim().min(2).max(160),
+      patronymic: z.string().trim().max(80).optional().default(''),
       phone: z.string().trim().max(40).optional().default(''),
       role: z.enum(['reception', 'teacher']),
       username: z.string().trim().max(64).optional().default(''),
@@ -1693,16 +1735,16 @@ async function handleStaffAccounts(request, env, actor, pathname) {
       env.DB.prepare(`INSERT INTO accounts
         (id, password_hash, password_salt, password_iterations, password_reset_required)
         VALUES (?, ?, ?, ?, 0)`).bind(id, hash, salt, PASSWORD_ITERATIONS),
-      env.DB.prepare(`INSERT INTO profiles (id, username, name, role, teacher_id, phone)
-        VALUES (?, ?, ?, ?, ?, ?)`).bind(id, username, parsed.data.name, parsed.data.role, teacherId, parsed.data.phone),
+      env.DB.prepare(`INSERT INTO profiles (id, username, name, patronymic, role, teacher_id, phone)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(id, username, parsed.data.name, parsed.data.patronymic, parsed.data.role, teacherId, parsed.data.phone),
     ]
     if (teacherId) {
       const exists = await env.DB.prepare('SELECT id FROM teachers WHERE id = ?').bind(teacherId).first()
       statements.push(exists
-        ? env.DB.prepare('UPDATE teachers SET name = ?, phone = ?, monthly_salary = ?, subject = ? WHERE id = ?')
-          .bind(parsed.data.name, parsed.data.phone, parsed.data.monthly_salary, parsed.data.subject, teacherId)
-        : env.DB.prepare(`INSERT INTO teachers (id, name, phone, monthly_salary, subject) VALUES (?, ?, ?, ?, ?)`)
-          .bind(teacherId, parsed.data.name, parsed.data.phone, parsed.data.monthly_salary, parsed.data.subject))
+        ? env.DB.prepare('UPDATE teachers SET name = ?, patronymic = ?, phone = ?, monthly_salary = ?, subject = ? WHERE id = ?')
+          .bind(parsed.data.name, parsed.data.patronymic, parsed.data.phone, parsed.data.monthly_salary, parsed.data.subject, teacherId)
+        : env.DB.prepare(`INSERT INTO teachers (id, name, patronymic, phone, monthly_salary, subject) VALUES (?, ?, ?, ?, ?, ?)`)
+          .bind(teacherId, parsed.data.name, parsed.data.patronymic, parsed.data.phone, parsed.data.monthly_salary, parsed.data.subject))
     }
     try { await env.DB.batch(statements) } catch (error) {
       if (/unique constraint/i.test(error instanceof Error ? error.message : '')) return fail('Bu login allaqachon band.', 409)
@@ -1713,11 +1755,12 @@ async function handleStaffAccounts(request, env, actor, pathname) {
   const match = pathname.match(/^\/api\/staff\/([^/]+)$/)
   if (request.method !== 'POST' || !match) return fail('Xodim endpointi topilmadi.', 404)
   const targetId = match[1]
-  const target = await env.DB.prepare(`SELECT p.id, p.username, p.name, p.phone, p.role, p.teacher_id
+  const target = await env.DB.prepare(`SELECT p.id, p.username, p.name, p.patronymic, p.phone, p.role, p.teacher_id
     FROM profiles p WHERE p.id = ? AND p.role IN ('teacher', 'reception')`).bind(targetId).first()
   if (!target) return fail('Xodim topilmadi.', 404)
   const parsed = z.object({
     name: z.string().trim().min(2).max(160).optional(),
+    patronymic: z.string().trim().min(2).max(80).optional(),
     phone: z.string().trim().max(40).optional(),
     username: z.string().trim().max(64).optional(),
     role: z.enum(['reception', 'teacher']).optional(),
@@ -1729,6 +1772,7 @@ async function handleStaffAccounts(request, env, actor, pathname) {
   if (!parsed.success || !Object.keys(parsed.data).length) return fail('Xodim ma’lumoti noto‘g‘ri.', 400)
   const updates = parsed.data
   const name = updates.name ?? target.name
+  const patronymic = updates.patronymic ?? target.patronymic ?? ''
   const phone = updates.phone ?? target.phone ?? ''
   const username = updates.username === undefined ? target.username : updates.username.toLowerCase()
   if (!isValidLogin(username)) return fail('Login formati noto‘g‘ri.', 400)
@@ -1738,23 +1782,26 @@ async function handleStaffAccounts(request, env, actor, pathname) {
   const nextRole = updates.role ?? target.role
   let teacherId = target.teacher_id
   const statements = [
-    env.DB.prepare('UPDATE profiles SET username = ?, name = ?, phone = ?, role = ? WHERE id = ?')
-      .bind(username, name, phone, nextRole, targetId),
+    env.DB.prepare('UPDATE profiles SET username = ?, name = ?, patronymic = ?, phone = ?, role = ? WHERE id = ?')
+      .bind(username, name, patronymic, phone, nextRole, targetId),
   ]
   if (nextRole === 'teacher' && !teacherId) {
     teacherId = crypto.randomUUID()
-    statements[0] = env.DB.prepare('UPDATE profiles SET username = ?, name = ?, phone = ?, role = ?, teacher_id = ? WHERE id = ?')
-      .bind(username, name, phone, nextRole, teacherId, targetId)
-    statements.push(env.DB.prepare('INSERT INTO teachers (id, name, phone, monthly_salary, subject) VALUES (?, ?, ?, ?, ?)')
-      .bind(teacherId, name, phone, updates.monthly_salary || 0, updates.subject || ''))
+    statements[0] = env.DB.prepare('UPDATE profiles SET username = ?, name = ?, patronymic = ?, phone = ?, role = ?, teacher_id = ? WHERE id = ?')
+      .bind(username, name, patronymic, phone, nextRole, teacherId, targetId)
   } else if (nextRole === 'reception') {
     teacherId = null
-    statements[0] = env.DB.prepare('UPDATE profiles SET username = ?, name = ?, phone = ?, role = ?, teacher_id = NULL WHERE id = ?')
-      .bind(username, name, phone, nextRole, targetId)
+    statements[0] = env.DB.prepare('UPDATE profiles SET username = ?, name = ?, patronymic = ?, phone = ?, role = ?, teacher_id = NULL WHERE id = ?')
+      .bind(username, name, patronymic, phone, nextRole, targetId)
   }
-  if (target.teacher_id && (name !== target.name || phone !== target.phone || updates.monthly_salary !== undefined || updates.subject !== undefined)) {
-    statements.push(env.DB.prepare(`UPDATE teachers SET name = ?, phone = ?, monthly_salary = COALESCE(?, monthly_salary),
-      subject = COALESCE(?, subject) WHERE id = ?`).bind(name, phone, updates.monthly_salary ?? null, updates.subject ?? null, target.teacher_id))
+  if (nextRole === 'teacher' && teacherId) {
+    const exists = await env.DB.prepare('SELECT id FROM teachers WHERE id = ?').bind(teacherId).first()
+    statements.push(exists
+      ? env.DB.prepare(`UPDATE teachers SET name = ?, patronymic = ?, phone = ?, monthly_salary = COALESCE(?, monthly_salary),
+          subject = COALESCE(?, subject) WHERE id = ?`)
+        .bind(name, patronymic, phone, updates.monthly_salary ?? null, updates.subject ?? null, teacherId)
+      : env.DB.prepare('INSERT INTO teachers (id, name, patronymic, phone, monthly_salary, subject) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(teacherId, name, patronymic, phone, updates.monthly_salary || 0, updates.subject || ''))
   }
   if (updates.password) {
     const { hash, salt } = await hashPassword(updates.password)
@@ -1818,6 +1865,7 @@ async function handleStudentRecords(request, env, actor, pathname) {
   if (pathname === '/api/students' && action === 'create') {
     const parsed = z.object({
       name: z.string().trim().min(3).max(160),
+      patronymic: z.string().trim().max(80).optional().default(''),
       phone: z.string().trim().max(40).optional().default(''),
       parent_phone: z.string().trim().max(80).optional().default(''),
       monthly_fee: z.number().finite().min(0).optional().default(0),
@@ -1850,20 +1898,27 @@ async function handleStudentRecords(request, env, actor, pathname) {
         (id, password_hash, password_salt, password_iterations, password_reset_required)
         VALUES (?, ?, ?, ?, 0)`).bind(accountId, hash, salt, PASSWORD_ITERATIONS),
       env.DB.prepare(`INSERT INTO students
-        (id, name, phone, parent_phone, monthly_fee, joined_at, public_code, login, auth_user_id,
+        (id, name, patronymic, phone, parent_phone, monthly_fee, joined_at, public_code, login, auth_user_id,
           password_ciphertext, password_iv)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(studentId, parsed.data.name, parsed.data.phone, parsed.data.parent_phone, parsed.data.monthly_fee,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(studentId, parsed.data.name, parsed.data.patronymic, parsed.data.phone, parsed.data.parent_phone, parsed.data.monthly_fee,
           parsed.data.joined_at || new Date().toISOString().slice(0, 10), publicCode, username, accountId,
           encrypted.password_ciphertext, encrypted.password_iv),
-      env.DB.prepare(`INSERT INTO profiles (id, username, name, role, student_id)
-        VALUES (?, ?, ?, 'student', ?)`).bind(accountId, username, parsed.data.name, studentId),
+      env.DB.prepare(`INSERT INTO profiles (id, username, name, patronymic, role, student_id)
+        VALUES (?, ?, ?, ?, 'student', ?)`).bind(accountId, username, parsed.data.name, parsed.data.patronymic, studentId),
       ...groupIds.map((groupId) => env.DB.prepare('INSERT INTO group_students (group_id, student_id) VALUES (?, ?)')
         .bind(groupId, studentId)),
     ]
     try { await env.DB.batch(statements) } catch (error) {
       if (/unique constraint/i.test(error instanceof Error ? error.message : '')) return fail('Bu login allaqachon band.', 409)
       throw error
+    }
+    if (hrIntegrationEnabled(env)) {
+      try {
+        await enqueueHrStudentJob(env, studentId)
+      } catch (error) {
+        console.error('HR student job enqueue failed', error instanceof Error ? error.name : 'UnknownError')
+      }
     }
     return json({ data: { id: studentId, name: parsed.data.name, username, phone: parsed.data.phone, parent_phone: parsed.data.parent_phone, group_ids: groupIds, public_code: publicCode, telegram_linked: false } }, 201)
   }
@@ -1878,6 +1933,7 @@ async function handleStudentRecords(request, env, actor, pathname) {
   delete body.action
   const parsed = z.object({
     name: z.string().trim().min(3).max(160).optional(),
+    patronymic: z.string().trim().min(2).max(80).optional(),
     phone: z.string().trim().max(40).optional(),
     parent_phone: z.string().trim().max(80).optional(),
     joined_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -1900,7 +1956,7 @@ async function handleStudentRecords(request, env, actor, pathname) {
   }
   const assignments = []
   const values = []
-  for (const [field, column] of [['name', 'name'], ['phone', 'phone'], ['parent_phone', 'parent_phone'], ['joined_at', 'joined_at'], ['monthly_fee', 'monthly_fee']]) {
+  for (const [field, column] of [['name', 'name'], ['patronymic', 'patronymic'], ['phone', 'phone'], ['parent_phone', 'parent_phone'], ['joined_at', 'joined_at'], ['monthly_fee', 'monthly_fee']]) {
     if (updates[field] !== undefined) {
       assignments.push(`"${column}" = ?`)
       values.push(updates[field])
@@ -1915,6 +1971,9 @@ async function handleStudentRecords(request, env, actor, pathname) {
     .bind(...values, studentId))
   if (updates.name !== undefined && student.account_id) {
     statements.push(env.DB.prepare('UPDATE profiles SET name = ? WHERE id = ?').bind(updates.name, student.account_id))
+  }
+  if (updates.patronymic !== undefined && student.account_id) {
+    statements.push(env.DB.prepare('UPDATE profiles SET patronymic = ? WHERE id = ?').bind(updates.patronymic, student.account_id))
   }
   if (updates.username !== undefined && student.account_id) {
     statements.push(env.DB.prepare('UPDATE profiles SET username = ? WHERE id = ?').bind(username, student.account_id))
@@ -3929,7 +3988,7 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
     const newData = {
       lesson: validation.newLesson,
       schedule: validation.nextSchedule || null,
-      teacherId: validation.nextSchedule?.find((slot) => slot.teacherId)?.teacherId || validation.group.teacher_id,
+      teacherId: (validation.nextSchedule || []).map((slot) => slot.teacherId).find(Boolean) || null,
       type: parsed.data.type,
     }
     const statements = [
@@ -3993,9 +4052,12 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
     }
     const change = await env.DB.prepare('SELECT * FROM schedule_changes WHERE id = ?').bind(decodeURIComponent(undoMatch[1])).first()
     if (!change) return fail('O‘zgarish topilmadi.', 404)
-    if (change.status !== 'active') return fail('Bu o‘zgarish allaqachon qaytarilgan.', 409)
+    if (change.status !== 'active') {
+      return json({ data: { id: change.id, reverted: true, duplicate: true } })
+    }
     const state = await loadScheduleState(env, [change.group_id])
     const group = groupById(state, change.group_id)
+    if (!group) return fail('Guruh topilmadi.', 404)
     const today = tashkentToday()
     const oldData = JSON.parse(change.old_data || '{}')
     const newData = JSON.parse(change.new_data || '{}')
@@ -4012,19 +4074,19 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
         return fail('Faqat o‘zingizga tegishli jadval o‘zgarishini qaytara olasiz.', 403)
       }
     }
-    if (change.change_type !== 'single') {
-      const changedVersion = state.versions.find((version) => version.change_id === change.id)
-      const hasLaterVersion = changedVersion && state.versions.some((version) => (
-        version.group_id === change.group_id
-        && version.valid_from > changedVersion.valid_from
-        && version.id !== changedVersion.id
-      ))
-      if (hasLaterVersion) {
-        return fail('Keyinroq jadval o‘zgarishlari bor. Avval so‘nggi o‘zgarishni qaytaring.', 409)
-      }
-    }
     const now = new Date().toISOString()
     const statements = []
+    let supersededWeeklyIds = []
+    if (change.change_type !== 'single') {
+      const candidateIds = [...new Set(laterWeeklyChangeIds(state.versions, change).filter((id) => id && id !== change.id))]
+      if (candidateIds.length) {
+        const found = await env.DB.prepare(
+          `SELECT id FROM schedule_changes WHERE id IN (${candidateIds.map(() => '?').join(',')})
+            AND status = 'active' AND change_type IN ('replace', 'permanent')`,
+        ).bind(...candidateIds).all()
+        supersededWeeklyIds = (found.results || []).map((row) => row.id)
+      }
+    }
     if (change.change_type === 'single') {
       statements.push(env.DB.prepare('UPDATE schedule_overrides SET reverted_at = ? WHERE change_id = ? AND reverted_at IS NULL')
         .bind(now, change.id))
@@ -4032,7 +4094,11 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
       const currentSchedule = activeWeeklySchedule(group, state.versions, today)
       let restoredSchedule
       if (change.change_type === 'replace') {
-        restoredSchedule = normalizedSchedule(oldData.schedule || [])
+        restoredSchedule = normalizedSchedule(
+          (Array.isArray(oldData.schedule) && oldData.schedule.length ? oldData.schedule : null)
+          || group.schedule
+          || currentSchedule,
+        )
       } else {
         restoredSchedule = currentSchedule.map((slot) => ({ ...slot }))
         const changedSlot = newData.lesson
@@ -4040,7 +4106,7 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
         const index = restoredSchedule.findIndex((slot) => slot.slotId === changedSlot?.slotId)
         if (index >= 0 && previousSlot) restoredSchedule[index] = { ...previousSlot, slotId: changedSlot.slotId }
       }
-      if (!restoredSchedule) return fail('Oldingi jadvalni tiklab bo‘lmadi.', 409)
+      if (!restoredSchedule?.length) return fail('Oldingi jadvalni tiklab bo‘lmadi.', 409)
       const undoId = crypto.randomUUID()
       statements.push(env.DB.prepare('UPDATE schedule_versions SET valid_to = ? WHERE group_id = ? AND valid_to IS NULL')
         .bind(today, group.id))
@@ -4050,6 +4116,15 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
         .bind(crypto.randomUUID(), group.id, today, JSON.stringify(restoredSchedule), undoId, profile.id, now))
       statements.push(env.DB.prepare('UPDATE groups SET teacher_id = ? WHERE id = ?')
         .bind(oldData.teacherId || group.teacher_id, group.id))
+      for (const laterId of supersededWeeklyIds) {
+        statements.push(env.DB.prepare('UPDATE schedule_changes SET status = ?, reverted_at = ? WHERE id = ? AND status = ?')
+          .bind('reverted', now, laterId, 'active'))
+        statements.push(env.DB.prepare(`INSERT INTO schedule_change_events
+          (id, change_id, group_id, request_id, event_type, actor_id, details, created_at)
+          VALUES (?, ?, ?, ?, 'reverted', ?, ?, ?)`)
+          .bind(crypto.randomUUID(), laterId, group.id, null, profile.id,
+            JSON.stringify({ reason: change.reason, supersededBy: change.id }), now))
+      }
     }
     statements.push(env.DB.prepare('UPDATE schedule_changes SET status = ?, reverted_at = ? WHERE id = ?')
       .bind('reverted', now, change.id))
@@ -4087,7 +4162,11 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
     try {
       await env.DB.batch(statements)
     } catch (error) {
-      console.error('Schedule undo failed', error instanceof Error ? error.message : 'UnknownError')
+      const message = error instanceof Error ? error.message : 'UnknownError'
+      console.error('Schedule undo failed', message)
+      if (/unique|constraint/i.test(message)) {
+        return json({ data: { id: change.id, reverted: true, duplicate: true } })
+      }
       return fail('Jadval o‘zgarishini qaytarib bo‘lmadi.', 409)
     }
     return json({ data: { id: change.id, reverted: true } })
@@ -4369,6 +4448,7 @@ export default {
       expireHomeworkDrafts(env),
       processScheduleNotificationOutbox(env),
       finalizeFaceAbsences(env),
+      runHrScheduledTasks(env),
     ]).catch((error) => {
       console.error('Scheduled tasks failed', error instanceof Error ? error.name : 'UnknownError')
     }))

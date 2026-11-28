@@ -166,6 +166,36 @@ export function findDateScheduleConflict({ date, lesson, groups = [], versions =
 }
 
 export function timeToMinutes(value) {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || ''))
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value || '').trim())
+  if (!match) return null
+  const hours = Number(match[1])
+  if (hours > 23) return null
+  return hours * 60 + Number(match[2])
+}
+
+export function scheduleVersionOrderKey(version) {
+  return `${version.valid_from || version.validFrom || ''}\t${version.created_at || version.createdAt || ''}\t${version.id || ''}`
+}
+
+export function laterWeeklyChangeIds(versions = [], change) {
+  const groupId = change.group_id || change.groupId
+  const changedVersion = versions.find((version) => (version.change_id || version.changeId) === change.id)
+  const ids = new Set()
+  if (!changedVersion) {
+    for (const version of versions) {
+      const changeId = version.change_id || version.changeId
+      if ((version.group_id || version.groupId) !== groupId || !changeId || changeId === change.id) continue
+      if (String(version.created_at || version.createdAt || '') > String(change.created_at || change.createdAt || '')) {
+        ids.add(changeId)
+      }
+    }
+    return [...ids]
+  }
+  const origin = scheduleVersionOrderKey(changedVersion)
+  for (const version of versions) {
+    const changeId = version.change_id || version.changeId
+    if ((version.group_id || version.groupId) !== groupId || version.id === changedVersion.id || !changeId) continue
+    if (scheduleVersionOrderKey(version) > origin) ids.add(changeId)
+  }
+  return [...ids]
 }

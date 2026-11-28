@@ -1,2 +1,2 @@
-/** Qurilma ulanmaguncha davomatni o‘qituvchi belgilaydi. */
-export const FACE_ID_ENABLED = false
+/** Face ID (HR Yordamchi qurilma + monitoring import). */
+export const FACE_ID_ENABLED = true

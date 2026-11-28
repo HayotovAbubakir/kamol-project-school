@@ -1,0 +1,148 @@
+{
+  "login_response_shape": {
+    "status": 200,
+    "message": "Tizimga Muvaffaqiyatli Kirdingiz!",
+    "token": "<jwt_redacted>"
+  },
+  "token_field": "token",
+  "note": "Sinov muhiti: DNS hozir faqat api.hryordamchi.uz da ishladi. Rasmiy BASE: api.hyordamchi.uz",
+  "roles_all": [
+    {
+      "role_id": "f8a58a82-ad85-40fc-9e69-046e7156148f",
+      "role_name": "Arxitektor"
+    },
+    {
+      "role_id": "a86038b9-9fe5-466d-8524-4a48b4f5625b",
+      "role_name": "Arxitektor va Dizayner"
+    },
+    {
+      "role_id": "99032056-b677-4602-88cc-848b35e04ea0",
+      "role_name": "Dasturchi"
+    },
+    "..."
+  ],
+  "branches_page1": {
+    "total_page": 1,
+    "current_page": 1,
+    "data": [
+      {
+        "branch_id": "fd2559e9-d0dc-42be-a0f6-0d65fc5a9410",
+        "branch_name": "Bosh ofis",
+        "branch_img": "https://s3.nasiyasavdo.uz/api/files/get/presigned-access/fd83a300-9c1f-4ad5-83b3-15f9cceec562/465ae530-ccde-4fa2-90cc-948ab056f025?get_type=view",
+        "branch_home_number": "1",
+        "branch_created_at": "2025-03-11 13:35:12.493+00",
+        "device_count": "1",
+        "address": {
+          "region_name": "Farg'ona viloyati",
+          "street_name": "Abu tayib xoqandiy",
+          "district_name": "Qo'qon shahri"
+        },
+        "employees": [
+          {
+            "employee_id": "39fa5c60-2c34-400d-bb8a-a0d77037bafc",
+            "employee_last_name": "<name_redacted>",
+            "employee_first_name": "<name_redacted>",
+            "employee_father_name": "<name_redacted>"
+          },
+          {
+            "employee_id": "52cff7e6-b25d-41a2-9415-ac979db9bab3",
+            "employee_last_name": "<name_redacted>",
+            "employee_first_name": "<name_redacted>",
+            "employee_father_name": "<name_redacted>"
+          },
+          {
+            "employee_id": "3ef06e47-4b31-407a-bf95-8a080b94ccd3",
+            "employee_last_name": "<name_redacted>",
+            "employee_first_name": "<name_redacted>",
+            "employee_father_name": "<name_redacted>"
+          },
+          "..."
+        ]
+      }
+    ]
+  },
+  "departments_all": [
+    {
+      "department_id": "c8d22a1d-c406-421e-b703-bc2badcc2de7",
+      "department_name": "Texnik loyiha",
+      "department_created_at": "2026-05-04 09:13:06.652307+00"
+    },
+    {
+      "department_id": "9562679c-f7e4-4c1c-91ba-669f81b65bb7",
+      "department_name": "dizayner ",
+      "department_created_at": "2026-01-14 12:15:34.404+00"
+    },
+    {
+      "department_id": "729de2bd-faa9-4191-aeb1-72c029c91fbf",
+      "department_name": "Noma'lum bo'lim",
+      "department_created_at": "2025-04-25 15:50:18.78+00"
+    }
+  ],
+  "workshifts_all": [
+    {
+      "workshift_id": "4c6ebe14-d709-4162-b059-ee5fe264044e",
+      "workshift_name": "Bosh ofis 09:00 - 18:00"
+    }
+  ],
+  "upload_access": {
+    "status": 200,
+    "message": "Access Token Generated Successfully",
+    "access_token": [
+      "95072b77-e760-4c03-a8a6-8564b41b56a6"
+    ]
+  },
+  "monitoring_filter": {
+    "total_page": 1,
+    "current_page": 1,
+    "data": [
+      {
+        "attendance_id": "eea471c4-2bd2-4737-b4a2-e87857ae5d2e",
+        "attendance_time": "2026-11-21T15:08:55+05:00",
+        "attendance_type": "checkIn",
+        "attendance_created_at": "2026-11-21 15:08:56.009512+00",
+        "employee": {
+          "employee_id": "9e702b0d-7080-4ae4-8eb0-0627aab599e6",
+          "employee_last_name": "<name_redacted>",
+          "employee_first_name": "<name_redacted>",
+          "employee_father_name": "<name_redacted>"
+        },
+        "branch": {
+          "branch_id": "fd2559e9-d0dc-42be-a0f6-0d65fc5a9410",
+          "branch_name": "Bosh ofis"
+        }
+      },
+      {
+        "attendance_id": "099997bd-311e-411c-a6f4-9f7594c4601a",
+        "attendance_time": "2026-11-21T15:06:01+05:00",
+        "attendance_type": "checkIn",
+        "attendance_created_at": "2026-11-21 15:06:01.879532+00",
+        "employee": {
+          "employee_id": "5415068d-0640-46db-9150-ad626f6eb23c",
+          "employee_last_name": "<name_redacted>",
+          "employee_first_name": "<name_redacted>",
+          "employee_father_name": "<name_redacted>"
+        },
+        "branch": {
+          "branch_id": "fd2559e9-d0dc-42be-a0f6-0d65fc5a9410",
+          "branch_name": "Bosh ofis"
+        }
+      },
+      {
+        "attendance_id": "c20a6d44-f1b0-4e31-aeff-9d5bb0825739",
+        "attendance_time": "2026-11-21T15:05:50+05:00",
+        "attendance_type": "checkIn",
+        "attendance_created_at": "2026-11-21 15:05:50.966584+00",
+        "employee": {
+          "employee_id": "5415068d-0640-46db-9150-ad626f6eb23c",
+          "employee_last_name": "<name_redacted>",
+          "employee_first_name": "<name_redacted>",
+          "employee_father_name": "<name_redacted>"
+        },
+        "branch": {
+          "branch_id": "fd2559e9-d0dc-42be-a0f6-0d65fc5a9410",
+          "branch_name": "Bosh ofis"
+        }
+      }
+    ]
+  }
+}

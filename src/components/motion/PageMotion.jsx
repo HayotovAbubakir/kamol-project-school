@@ -1,10 +1,15 @@
 import { motion, useReducedMotion } from 'framer-motion'
+import { isUiMinimal } from '../../lib/uiMotion.js'
 
 const ease = [0.22, 1, 0.36, 1]
 
+function skipMotion() {
+  return isUiMinimal() || (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+}
+
 export function PageEnter({ children, className = '' }) {
   const reduced = useReducedMotion()
-  if (reduced) return <div className={className}>{children}</div>
+  if (reduced || skipMotion()) return <div className={className}>{children}</div>
 
   return (
     <motion.div
@@ -20,7 +25,7 @@ export function PageEnter({ children, className = '' }) {
 
 export function Stagger({ children, className = '', delay = 0.06 }) {
   const reduced = useReducedMotion()
-  if (reduced) return <div className={className}>{children}</div>
+  if (reduced || skipMotion()) return <div className={className}>{children}</div>
 
   return (
     <motion.div
@@ -39,7 +44,7 @@ export function Stagger({ children, className = '', delay = 0.06 }) {
 
 export function StaggerItem({ children, className = '' }) {
   const reduced = useReducedMotion()
-  if (reduced) return <div className={className}>{children}</div>
+  if (reduced || skipMotion()) return <div className={className}>{children}</div>
 
   return (
     <motion.div
@@ -56,7 +61,7 @@ export function StaggerItem({ children, className = '' }) {
 
 export function FadeSlide({ children, className = '', delay = 0 }) {
   const reduced = useReducedMotion()
-  if (reduced) return <div className={className}>{children}</div>
+  if (reduced || skipMotion()) return <div className={className}>{children}</div>
 
   return (
     <motion.div
@@ -72,7 +77,7 @@ export function FadeSlide({ children, className = '', delay = 0 }) {
 
 export function ScaleIn({ children, className = '' }) {
   const reduced = useReducedMotion()
-  if (reduced) return <div className={className}>{children}</div>
+  if (reduced || skipMotion()) return <div className={className}>{children}</div>
 
   return (
     <motion.div
@@ -87,7 +92,7 @@ export function ScaleIn({ children, className = '' }) {
 
 export function AnimatedOutlet({ children }) {
   const reduced = useReducedMotion()
-  if (reduced) return children
+  if (reduced || skipMotion()) return children
 
   return (
     <motion.div

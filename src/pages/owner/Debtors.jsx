@@ -106,15 +106,16 @@ export default function OwnerDebtors() {
         }
       />
       {error && <div className="alert alert-error">{error}</div>}
+      {unpaidList.length === 0 ? (
+        <EmptyState title={t('owner.debtors.empty')} description={period} />
+      ) : (
       <MasterDetail
         list={(
           <>
             <div className="master-list-head">
-              <span className="chart-card-meta">{period}</span>
+              <span className="master-list-period">{period}</span>
             </div>
-            {unpaidList.length === 0 ? (
-              <EmptyState title={t('owner.debtors.empty')} />
-            ) : unpaidList.map((item) => (
+            {unpaidList.map((item) => (
               <MasterListItem
                 key={item.id}
                 active={selectedId === item.id}
@@ -129,7 +130,7 @@ export default function OwnerDebtors() {
         )}
         detail={
           !selected ? (
-            <div className="master-detail-empty">{unpaidList.length ? t('owner.paid.select') : t('owner.debtors.empty')}</div>
+            <p className="master-detail-empty">{t('owner.paid.select')}</p>
           ) : (
             <>
               <div className="master-detail-head">
@@ -171,6 +172,7 @@ export default function OwnerDebtors() {
           )
         }
       />
+      )}
     </PageEnter>
   )
 }

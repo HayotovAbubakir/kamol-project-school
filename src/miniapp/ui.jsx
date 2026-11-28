@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { t } from './i18n.js'
 
 // HapticFeedback Bot API 6.1 dan boshlab mavjud; eski Telegram mijozlarida chaqiruv xato/ogohlantirish beradi.
@@ -36,6 +37,41 @@ export function Input({ label, error, id, ...props }) {
     <label className="mini-field" htmlFor={inputId}>
       <span>{label}</span>
       <input {...props} id={inputId} aria-invalid={Boolean(error) || undefined} aria-describedby={error ? `${inputId}-error` : undefined} />
+      {error && <span id={`${inputId}-error`} className="mini-inline-error">{error}</span>}
+    </label>
+  )
+}
+
+/** Brauzer/Telegram WebView ichki parol tugmasi bilan ikki ko‘z chiqmasligi uchun type="text" + maska. */
+export function PasswordInput({ label, error, id, className = '', ...props }) {
+  const [visible, setVisible] = useState(false)
+  const generatedId = useId()
+  const inputId = id || generatedId
+  return (
+    <label className="mini-field" htmlFor={inputId}>
+      <span>{label}</span>
+      <div className="mini-password-row">
+        <input
+          {...props}
+          id={inputId}
+          className={`${!visible ? 'mini-password-masked' : ''} ${className}`.trim()}
+          type="text"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
+        />
+        <button
+          type="button"
+          className="mini-password-toggle"
+          onClick={() => setVisible((current) => !current)}
+          aria-label={visible ? t('Parolni yashirish') : t('Parolni ko‘rsatish')}
+          aria-pressed={visible}
+        >
+          {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+        </button>
+      </div>
       {error && <span id={`${inputId}-error`} className="mini-inline-error">{error}</span>}
     </label>
   )

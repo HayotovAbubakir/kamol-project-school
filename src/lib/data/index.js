@@ -91,7 +91,7 @@ export const teachers = {
   async list(role = 'owner') {
     // Qabulxona `profiles` jadvalini o‘qiy olmaydi; Telegram ulash ham faqat egasiga ochiq.
     const [{ data, error }, profiles] = await Promise.all([
-      cloudflare.from('teachers').select('id, name, phone, subject, monthly_salary, created_at').order('name').all(),
+      cloudflare.from('teachers').select('id, name, patronymic, phone, subject, monthly_salary, created_at').order('name').all(),
       canAccessTable(role, 'profiles')
         ? cloudflare.from('profiles').select('id, teacher_id, telegram_id').eq('role', 'teacher').all()
         : { data: [], error: null },
@@ -200,13 +200,14 @@ export async function loadMiniAppSnapshot(profile, { from, to }) {
   const tasks = {}
   if (role === 'student') {
     tasks.overview = loadStudentMiniAppOverview()
+    // O‘quvchi uchun schedule/notifications alohida emas — overview ichida.
   } else {
     tasks.homeworks = loadHomeworks(profile)
     // O‘qituvchida to‘lovlarga ruxsat yo‘q: so‘rov 403 qaytarib, butun yuklashni to‘xtatardi.
     tasks.payments = canAccessTable(role, 'payments') ? payments.list(profile) : Promise.resolve([])
     tasks.attendance = attendance.list(profile)
   }
-  tasks.scheduleNotifications = loadScheduleNotifications()
+  if (role !== 'student') tasks.scheduleNotifications = loadScheduleNotifications()
   if (role === 'teacher' || staffRole) {
     tasks.groups = loadGroups(profile)
     tasks.students = loadStudents(profile)

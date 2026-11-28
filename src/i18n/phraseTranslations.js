@@ -74,6 +74,7 @@ const ROWS = [
   ['O‘zgarishlar tarixi', 'История изменений', 'Change history'],
   ['O‘zgartirilgan', 'Изменён', 'Changed'],
   ['O‘zgartirish', 'Изменить', 'Change'],
+  ['Vaqtni o‘zgartirish', 'Изменить время', 'Change time'],
   ['Parol faqat hozir ko‘rsatiladi. Nusxalab foydalanuvchiga yetkazing.', 'Пароль показывается только сейчас. Скопируйте и передайте пользователю.', 'The password is shown only now. Copy it and pass it to the user.'],
   ['Parol', 'Пароль', 'Password'],
   ['Parol yashirilgan', 'Пароль скрыт', 'Password hidden'],

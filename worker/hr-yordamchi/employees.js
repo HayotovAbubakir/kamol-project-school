@@ -1,0 +1,180 @@
+import { hrConfigIds } from './config.js'
+import { HrApiError, hrFetchAuth } from './client.js'
+import { hrBranchAddressIds } from './branch-address.js'
+
+function splitName(full) {
+  const parts = String(full || '').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return { firstName: 'Oquvchi', lastName: '-' }
+  if (parts.length === 1) return { firstName: parts[0], lastName: '-' }
+  return { firstName: parts[0], lastName: parts.slice(1).join(' ') }
+}
+
+function phoneDigits(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (digits.length === 9) return `998${digits}`
+  if (digits.startsWith('998') && digits.length >= 12) return digits.slice(0, 12)
+  return digits || ''
+}
+
+/** HR da main telefon noyob bo‘lishi kerak; ota-onaning raqami takrorlanmasin. */
+export function uniqueHrMainPhone(studentId) {
+  const raw = String(studentId).replace(/-/g, '')
+  let acc = 0
+  for (const ch of raw) acc = (acc * 16 + parseInt(ch, 16)) >>> 0
+  const tail = String(100_000_000 + (acc % 899_999_999))
+  return `998${tail.slice(-9)}`
+}
+
+function isPhoneDuplicateError(error) {
+  const raw = `${error?.message || ''} ${error?.body || ''}`.toLowerCase()
+  return /phone number already exists|main phone number already exists/i.test(raw)
+}
+
+function isRegionNotFoundError(error) {
+  const raw = `${error?.message || ''} ${error?.body || ''}`.toLowerCase()
+  return /region not found/.test(raw)
+}
+
+function applyAddressFields(body, address) {
+  if (address.regionId) body.region_id = address.regionId
+  if (address.districtId) body.district_id = address.districtId
+  if (address.streetId) body.street_id = address.streetId
+}
+
+async function postEmployeeCreate(env, session, body) {
+  return hrFetchAuth(env, '/api/employees/create', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }, session)
+}
+
+async function hrFindEmployeeId(env, session, search) {
+  const term = String(search || '').trim()
+  if (!term) return null
+  const data = await hrFetchAuth(env, '/api/employees/search-filter?page=1&limit=5', {
+    method: 'POST',
+    body: JSON.stringify({ search: term }),
+  }, session)
+  const rows = Array.isArray(data?.data) ? data.data : []
+  const id = rows[0]?.employee_id
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null
+}
+
+async function hrUpdateEmployeePhoto(env, session, employeeId, fileUuid) {
+  await hrFetchAuth(env, `/api/employees/update/${encodeURIComponent(employeeId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ employee_img: fileUuid }),
+  }, session)
+}
+
+function defaultBirthDate(env) {
+  return String(env.HR_DEFAULT_BIRTH_DATE || '01.01.2010').trim()
+}
+
+function defaultGender(env) {
+  const raw = String(env.HR_DEFAULT_GENDER ?? 'true').trim().toLowerCase()
+  return raw === 'false' || raw === '0' ? false : true
+}
+
+const EMP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export function extractEmployeeId(data) {
+  const pick = (value) => (typeof value === 'string' && EMP_UUID.test(value.trim()) ? value.trim() : null)
+  if (!data || typeof data !== 'object') return pick(data)
+  const explicit = [
+    data.employee_id,
+    data.id,
+    data.data,
+    data?.data?.employee_id,
+    data?.data?.id,
+    data?.result?.employee_id,
+    data?.result?.id,
+  ]
+  for (const value of explicit) {
+    const id = pick(value)
+    if (id) return id
+  }
+  const stack = [data]
+  while (stack.length) {
+    const node = stack.pop()
+    if (Array.isArray(node)) {
+      for (const item of node) stack.push(item)
+      continue
+    }
+    if (!node || typeof node !== 'object') continue
+    for (const [key, value] of Object.entries(node)) {
+      if (/employee_id|^id$/i.test(key)) {
+        const id = pick(value)
+        if (id) return id
+      }
+      if (value && typeof value === 'object') stack.push(value)
+    }
+  }
+  return null
+}
+
+export async function hrCreateEmployeeForStudent(env, session, { student, login, fileUuid }) {
+  const ids = hrConfigIds(env)
+  const { firstName, lastName } = splitName(student.name)
+  const password = crypto.randomUUID().replace(/-/g, '').slice(0, 14) + '1a'
+  const loginName = login || `ks_${String(student.id).replace(/-/g, '').slice(0, 24)}`
+  const contactPhone = phoneDigits(student.phone)
+  const body = {
+    employee_first_name: firstName,
+    employee_last_name: lastName,
+    employee_father_name: String(student.patronymic || '').trim() || '-',
+    employee_birth_date: defaultBirthDate(env),
+    employee_gender: defaultGender(env),
+    employee_main_phone_number: uniqueHrMainPhone(student.id),
+    employee_optional_phone_number: contactPhone || '',
+    employee_phone_number_enabled_sms: [],
+    employee_is_admin: false,
+    employee_login: loginName,
+    employee_password: password,
+    employee_img: fileUuid,
+    employee_home_number: '-',
+    employee_description: `Kamol School student ${student.id}`,
+    role_id: ids.roleId,
+    workshift_id: ids.workshiftId,
+    department_id: ids.departmentId,
+    branch_id: ids.branchId,
+  }
+  const staticAddress = {
+    regionId: ids.regionId,
+    districtId: ids.districtId,
+    streetId: ids.streetId,
+  }
+  applyAddressFields(body, staticAddress)
+  if (!staticAddress.regionId && !staticAddress.districtId && !staticAddress.streetId) {
+    applyAddressFields(body, await hrBranchAddressIds(env, session, ids.branchId))
+  }
+
+  try {
+    let data
+    try {
+      data = await postEmployeeCreate(env, session, body)
+    } catch (error) {
+      if (!(error instanceof HrApiError) || !isRegionNotFoundError(error)) throw error
+      const retryBody = { ...body }
+      delete retryBody.region_id
+      delete retryBody.district_id
+      delete retryBody.street_id
+      data = await postEmployeeCreate(env, session, retryBody)
+    }
+    const employeeId = extractEmployeeId(data)
+    if (!employeeId) {
+      console.error('HR create employee response', JSON.stringify(data).slice(0, 800))
+      throw new Error('HR employee_id qaytmadi.')
+    }
+    return employeeId
+  } catch (error) {
+    if (!isPhoneDuplicateError(error)) throw error
+    const existingId = await hrFindEmployeeId(env, session, loginName)
+      || await hrFindEmployeeId(env, session, firstName)
+    if (existingId) {
+      await hrUpdateEmployeePhoto(env, session, existingId, fileUuid)
+      return existingId
+    }
+    throw error
+  }
+}

@@ -91,11 +91,11 @@ beforeAll(async () => {
     'CREATE TABLE login_attempts (identifier TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, window_started_at INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0)',
     'CREATE TABLE auth_failure_events (id TEXT PRIMARY KEY, identifier_hash TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     'CREATE TABLE student_credential_audit (id TEXT PRIMARY KEY, student_id TEXT NOT NULL, actor_id TEXT NOT NULL, action TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
-    "CREATE TABLE profiles (id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, role TEXT NOT NULL CHECK (role IN ('owner', 'teacher', 'student', 'reception')), teacher_id TEXT, student_id TEXT, telegram_id INTEGER, phone TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+    "CREATE TABLE profiles (id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL, patronymic TEXT NOT NULL DEFAULT '', role TEXT NOT NULL CHECK (role IN ('owner', 'teacher', 'student', 'reception')), teacher_id TEXT, student_id TEXT, telegram_id INTEGER, phone TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
     'CREATE UNIQUE INDEX profiles_telegram_id_unique_idx ON profiles(telegram_id) WHERE telegram_id IS NOT NULL',
     'CREATE TABLE refresh_tokens (token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL, used_at INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
-    'CREATE TABLE students (id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT \'\', parent_phone TEXT NOT NULL DEFAULT \'\', monthly_fee REAL NOT NULL DEFAULT 0, joined_at TEXT NOT NULL DEFAULT (date(\'now\')), public_code TEXT UNIQUE, login TEXT UNIQUE COLLATE NOCASE, auth_user_id TEXT, telegram_id INTEGER, password_ciphertext TEXT, password_iv TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
-    'CREATE TABLE teachers (id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT \'\', subject TEXT NOT NULL DEFAULT \'\', monthly_salary REAL NOT NULL DEFAULT 0, telegram_id INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE TABLE students (id TEXT PRIMARY KEY, name TEXT NOT NULL, patronymic TEXT NOT NULL DEFAULT \'\', phone TEXT NOT NULL DEFAULT \'\', parent_phone TEXT NOT NULL DEFAULT \'\', monthly_fee REAL NOT NULL DEFAULT 0, joined_at TEXT NOT NULL DEFAULT (date(\'now\')), public_code TEXT UNIQUE, login TEXT UNIQUE COLLATE NOCASE, auth_user_id TEXT, telegram_id INTEGER, password_ciphertext TEXT, password_iv TEXT, hr_employee_id TEXT, hr_sync_status TEXT NOT NULL DEFAULT \'idle\', hr_synced_at TEXT, hr_sync_error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+    'CREATE TABLE teachers (id TEXT PRIMARY KEY, name TEXT NOT NULL, patronymic TEXT NOT NULL DEFAULT \'\', phone TEXT NOT NULL DEFAULT \'\', subject TEXT NOT NULL DEFAULT \'\', monthly_salary REAL NOT NULL DEFAULT 0, telegram_id INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
     "CREATE TABLE attendance (id TEXT PRIMARY KEY, student_id TEXT NOT NULL, group_id TEXT NOT NULL, date TEXT NOT NULL DEFAULT (date('now')), status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', marked_by TEXT, marked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, source TEXT NOT NULL DEFAULT 'manual', checked_in_at TEXT, late_minutes INTEGER, UNIQUE (student_id, group_id, date))",
     "CREATE TABLE student_faces (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE, r2_key TEXT NOT NULL UNIQUE, angle TEXT NOT NULL CHECK (angle IN ('front', 'left', 'right')), size_bytes INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (student_id, angle))",
     'CREATE TABLE face_people (student_id TEXT PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE, employee_no INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
@@ -622,6 +622,61 @@ describe('schedule change API', () => {
       expect(response.status).toBe(405)
     }
   })
+
+  it('assigns a teacher twice and still undoes the first weekly change', async () => {
+    const owner = await loginOwner()
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+    const weekday = new Date(`${today}T12:00:00Z`).getUTCDay() || 7
+    const slot = {
+      slotId: 'teacher-slot', day: weekday, startTime: '09:00', endTime: '10:30', teacherId: 'teacher-one',
+    }
+    await env.DB.prepare(`INSERT INTO groups (id, name, teacher_id, schedule)
+      VALUES ('teacher-assign-group', 'Teacher Assign Group', 'teacher-one', ?)`)
+      .bind(JSON.stringify([slot])).run()
+
+    const first = await request('/api/schedule/changes', {
+      method: 'POST',
+      token: owner.access_token,
+      body: {
+        requestId: 'teacher-assign-first',
+        groupId: 'teacher-assign-group',
+        type: 'replace',
+        validFrom: today,
+        reason: 'O‘qituvchi darsiga biriktirildi',
+        schedule: [{ ...slot, teacherId: 'teacher-two' }],
+      },
+    })
+    expect(first.status).toBe(201)
+    const firstId = (await first.json()).data.id
+
+    const second = await request('/api/schedule/changes', {
+      method: 'POST',
+      token: owner.access_token,
+      body: {
+        requestId: 'teacher-assign-second',
+        groupId: 'teacher-assign-group',
+        type: 'replace',
+        validFrom: today,
+        reason: 'O‘qituvchi darsiga biriktirildi',
+        schedule: [{ ...slot, teacherId: 'teacher-three' }],
+      },
+    })
+    expect(second.status).toBe(201)
+
+    const undoFirst = await request(`/api/schedule/changes/${firstId}/undo`, {
+      method: 'POST', token: owner.access_token, body: {},
+    })
+    expect(undoFirst.status).toBe(200)
+    expect((await undoFirst.json()).data).toMatchObject({ id: firstId, reverted: true })
+
+    const undoneAgain = await request(`/api/schedule/changes/${firstId}/undo`, {
+      method: 'POST', token: owner.access_token, body: {},
+    })
+    expect(undoneAgain.status).toBe(200)
+    expect((await undoneAgain.json()).data.reverted).toBe(true)
+  })
 })
 
 describe('D1 worker routes and authentication', () => {
@@ -983,6 +1038,12 @@ describe('D1 worker routes and authentication', () => {
       body: { table: 'payments', action: 'insert', values: { student_id: 'telegram-student', amount: 1, month: 1, year: 2026 } },
     })
     expect(paymentWrite.status).toBe(403)
+    const studentGroupsTable = await request('/api/db', {
+      method: 'POST',
+      token: miniAppSession.session.access_token,
+      body: { table: 'groups', columns: 'id, name' },
+    })
+    expect(studentGroupsTable.status).toBe(403)
 
     await env.DB.prepare('INSERT INTO groups (id, name, teacher_id, schedule) VALUES (?, ?, ?, ?)')
       .bind('telegram-group', 'Student Group', 'teacher-one',
@@ -996,6 +1057,9 @@ describe('D1 worker routes and authentication', () => {
         schedule: [{ day: 0, startTime: '09:00', endTime: '10:00', teacherId: 'teacher-one' }],
       }),
     ])
+    const scheduleState = await request('/api/schedule/state', { token: miniAppSession.session.access_token })
+    expect(scheduleState.status).toBe(200)
+    expect((await scheduleState.json()).data.groups.map((g) => g.group_id)).toEqual(['telegram-group'])
     const homeworkId = '00000000-0000-4000-8000-000000000001'
     await env.DB.prepare('INSERT INTO homework (id, group_id, teacher_id, title) VALUES (?, ?, ?, ?)')
       .bind(homeworkId, 'telegram-group', 'teacher-one', 'Test homework').run()
@@ -1890,6 +1954,16 @@ describe('account credentials and explicit student access', () => {
 describe('Face ID attendance', () => {
   const lessonDate = '2026-11-16'
   const jpeg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9])], 'front.jpg', { type: 'image/jpeg' })
+  const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2, 3])], 'front.png', { type: 'image/png' })
+  const largeJpeg = () => {
+    const bytes = new Uint8Array(500 * 1024)
+    bytes[0] = 0xff
+    bytes[1] = 0xd8
+    bytes[2] = 0xff
+    bytes[bytes.length - 2] = 0xff
+    bytes[bytes.length - 1] = 0xd9
+    return new File([bytes], 'front.jpg', { type: 'image/jpeg' })
+  }
 
   async function staffSession(owner, role, name, password) {
     const created = (await (await request('/api/staff', {
@@ -1963,7 +2037,14 @@ describe('Face ID attendance', () => {
     expect(stored.token_hash).not.toContain(device.token)
 
     expect((await uploadFace(reception.access_token, students[0].id, 'up')).status).toBe(400)
-    expect((await uploadFace(reception.access_token, students[0].id, 'front', new File(['not a jpeg'], 'x.jpg', { type: 'image/jpeg' }))).status).toBe(415)
+    expect((await uploadFace(reception.access_token, students[0].id, 'front', new File(['not an image'], 'x.jpg', { type: 'image/jpeg' }))).status).toBe(415)
+    const pngUpload = await uploadFace(reception.access_token, students[0].id, 'front', png())
+    expect(pngUpload.status).toBe(201)
+    const pngDetails = (await pngUpload.json()).data
+    const pngPhoto = await request(new URL(pngDetails.photos[0].url).pathname + new URL(pngDetails.photos[0].url).search)
+    expect(pngPhoto.status).toBe(200)
+    expect(pngPhoto.headers.get('Content-Type')).toBe('image/png')
+    expect((await uploadFace(reception.access_token, students[0].id, 'front', largeJpeg())).status).toBe(201)
     for (const student of students) expect((await uploadFace(reception.access_token, student.id)).status).toBe(201)
     const replaced = await uploadFace(owner.access_token, students[0].id)
     expect(replaced.status).toBe(201)

@@ -23,7 +23,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
       payments: ['select', 'insert', 'update'],
       payment_audit: read,
       homework_review_history: read,
-      attendance: read,
+      attendance: ['select', 'insert', 'update', 'upsert'],
       homework: read,
       homework_submissions: read,
       monthly_homework_report: read,
@@ -97,4 +97,12 @@ export function canAccessPage(role, page) {
 
 export function roleLabel(role) {
   return ROLE_PERMISSIONS[role]?.label || 'Noma’lum rol'
+}
+
+/** Qo‘lda davomat: o‘qituvchi — o‘z guruhlari; owner/qabulxona — barcha guruhlar (Face ID finalize alohida). */
+export function canMarkAttendance(role) {
+  if (!role) return false
+  if (role === 'owner') return true
+  if (role === 'reception') return canAccessTable(role, 'attendance', 'upsert')
+  return canAccessEndpoint(role, 'attendance:mark')
 }

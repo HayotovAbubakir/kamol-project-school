@@ -1,4 +1,4 @@
-import { Eye, EyeOff, KeyRound, Pencil, Plus, Trash2, UserCog } from 'lucide-react'
+import { Eye, EyeOff, KeyRound, Pencil, Plus, Presentation, Trash2, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import PhoneInput from '../../components/PhoneInput'
 import { PageEnter } from '../../components/motion/PageMotion'
@@ -17,7 +17,7 @@ import { useData } from '../../context/DataContext'
 import { useDialog } from '../../context/DialogContext'
 import { useLanguage } from '../../context/LanguageContext'
 import { useAuth } from '../../context/AuthContext'
-import { formatPhone, joinPersonName, splitPersonName } from '../../lib/utils'
+import { formatPhone, joinDisplayName, joinPersonName, splitPersonName } from '../../lib/utils'
 import { isCompletePhone, isEmptyPhone, phoneFieldState } from '../../lib/phone'
 import { matchesSearch, teacherSearchFields } from '../../lib/search'
 import { groupsForTeacher } from '../../lib/store'
@@ -26,7 +26,7 @@ import { staff as staffAccounts } from '../../lib/data/index.js'
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
 import { translate as tr } from '../../i18n/runtime'
 
-const emptyForm = () => ({ firstName: '', lastName: '', phone: '', subject: '', username: '', password: '', autoUsername: true })
+const emptyForm = () => ({ firstName: '', lastName: '', patronymic: '', phone: '', subject: '', username: '', password: '', autoUsername: true })
 
 export default function AdminTeachers() {
   const { data, deleteTeacher } = useData()
@@ -81,6 +81,7 @@ export default function AdminTeachers() {
     setForm({
       firstName,
       lastName,
+      patronymic: teacher.patronymic || '',
       phone: teacher.phone || '',
       subject: teacher.subject || '',
       username: login?.username || '',
@@ -95,8 +96,13 @@ export default function AdminTeachers() {
     setError('')
     const firstName = form.firstName.trim()
     const lastName = form.lastName.trim()
+    const patronymic = form.patronymic.trim()
     if (!firstName || !lastName) {
       setError(t('domain.error.teacherNameRequired'))
+      return
+    }
+    if (patronymic.length < 2) {
+      setError(t('domain.error.patronymicRequired'))
       return
     }
     if (isEmptyPhone(form.phone)) {
@@ -123,6 +129,7 @@ export default function AdminTeachers() {
     try {
       const payload = {
         name: joinPersonName(firstName, lastName),
+        patronymic,
         phone: form.phone,
         subject: form.subject.trim(),
       }
@@ -197,7 +204,7 @@ export default function AdminTeachers() {
         <div className="master-detail-head">
           <Avatar name={selected.name} />
           <div className="master-detail-head-main">
-            <h2>{selected.name}</h2>
+            <h2>{joinDisplayName(selected.name, selected.patronymic)}</h2>
             <p>{selected.phone ? formatPhone(selected.phone) : t('admin.student.phoneMissing')}</p>
           </div>
           <StatusBadge tone="success">{t('admin.teacher.countGroups', { count: groups.length })}</StatusBadge>
@@ -266,8 +273,8 @@ export default function AdminTeachers() {
       />
 
       <div className="stat-grid stat-grid-2">
-        <StatCard label={t('admin.label.teachers')} value={data.teachers.length} icon={UserCog} tone="info" />
-        <StatCard label={t('admin.label.groups')} value={data.groups.length} icon={UserCog} tone="default" />
+        <StatCard label={t('admin.label.teachers')} value={data.teachers.length} icon={Presentation} tone="info" />
+        <StatCard label={t('admin.label.groups')} value={data.groups.length} icon={Users} tone="default" />
       </div>
 
       {data.teachers.length > 0 && (
@@ -335,6 +342,10 @@ export default function AdminTeachers() {
               <div className="field">
                 <label>{t('common.lastName')}</label>
                 <input className="input" value={form.lastName} onChange={(e) => setForm((current) => ({ ...current, lastName: e.target.value, username: current.autoUsername ? loginBaseFromName(joinPersonName(current.firstName, e.target.value)) : current.username }))} required />
+              </div>
+              <div className="field">
+                <label>{t('admin.label.patronymic')}</label>
+                <input className="input" value={form.patronymic} onChange={(e) => setForm((current) => ({ ...current, patronymic: e.target.value }))} required minLength={2} />
               </div>
             </div>
             <div className="field">

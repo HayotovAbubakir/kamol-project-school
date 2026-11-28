@@ -36,14 +36,29 @@ function asUuidOrNull(value) {
     : null
 }
 
-function normalizeSchedulePayload(schedule = [], fallbackTeacherId = null) {
+function clockMinutes(value) {
+  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/)
+  if (!match) return ''
+  const hours = Number(match[1])
+  if (hours > 23) return ''
+  return `${String(hours).padStart(2, '0')}:${match[2]}`
+}
+
+function resolveSlotTeacherId(slot, fallbackTeacherId) {
   const fallback = asUuidOrNull(fallbackTeacherId)
-  return normalizeScheduleWeekdays(schedule).map((slot) => ({
-    slotId: slot.slotId || slot.slot_id,
+  if (slot != null && (Object.hasOwn(slot, 'teacherId') || Object.hasOwn(slot, 'teacher_id'))) {
+    return asUuidOrNull(slot.teacherId ?? slot.teacher_id)
+  }
+  return fallback
+}
+
+function normalizeSchedulePayload(schedule = [], fallbackTeacherId = null) {
+  return normalizeScheduleWeekdays(schedule).map((slot, index) => ({
+    slotId: String(slot.slotId || slot.slot_id || `slot-${index}`),
     day: Number(slot.day),
-    startTime: String(slot.startTime || ''),
-    endTime: String(slot.endTime || ''),
-    teacherId: asUuidOrNull(slot.teacherId) || fallback,
+    startTime: clockMinutes(slot.startTime),
+    endTime: clockMinutes(slot.endTime),
+    teacherId: resolveSlotTeacherId(slot, fallbackTeacherId),
   }))
 }
 
@@ -51,18 +66,21 @@ function normalizeIncomingSchedule(schedule = [], fallbackTeacherId = null) {
   return normalizeSchedulePayload(schedule, fallbackTeacherId)
 }
 
-function clockMinutes(value) {
-  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/)
-  if (!match) return ''
-  return `${match[1].padStart(2, '0')}:${match[2]}`
+/** Kun/vaqt o‘zgarganini (ustozsiz) solishtirish. */
+export function timetableSignature(schedule) {
+  return JSON.stringify(normalizeSchedulePayload(schedule).map((slot) => ({
+    day: Number(slot.day) || 0,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+  })))
 }
 
 /** Jadval haqiqatan o‘zgarganini solishtirish. `15:00` va `15:00:00` bir xil. */
 export function scheduleChangeSignature(schedule, teacherId) {
   return JSON.stringify(normalizeSchedulePayload(schedule, teacherId).map((slot) => ({
     day: Number(slot.day) || 0,
-    startTime: clockMinutes(slot.startTime),
-    endTime: clockMinutes(slot.endTime),
+    startTime: slot.startTime,
+    endTime: slot.endTime,
     teacherId: slot.teacherId || null,
   })))
 }
@@ -82,6 +100,7 @@ function mapTeacher(row) {
   return {
     id: row.id,
     name: row.name,
+    patronymic: row.patronymic || '',
     phone: row.phone || '',
     subject: row.subject || '',
     monthlySalary: Number(row.monthly_salary) || 0,
@@ -117,6 +136,7 @@ function mapStudent(row, groupIds = []) {
   return {
     id: row.id,
     name: row.name,
+    patronymic: row.patronymic || '',
     phone: row.phone || '',
     parentPhone: row.parent_phone || '',
     publicCode: row.public_code || '',
@@ -332,8 +352,11 @@ export async function addTeacher(payload) {
   if (!Number.isFinite(salary) || salary < 0) throw new Error(translate('domain.error.salaryInvalid'))
 
   const phone = normalizePhone(payload.phone)
+  const patronymic = String(payload.patronymic || '').trim()
+  if (patronymic.length < 2) throw new Error(translate('domain.error.patronymicRequired'))
   const { data, error } = await db.from('teachers').insert({
     name,
+    patronymic,
     phone,
     subject: String(payload.subject || '').trim(),
     monthly_salary: salary,
@@ -389,6 +412,7 @@ export async function updateTeacher(id, updates) {
 
   const patch = {}
   if (updates.name != null) patch.name = String(updates.name).trim()
+  if (updates.patronymic != null) patch.patronymic = String(updates.patronymic).trim()
   if (updates.phone != null) patch.phone = normalizePhone(updates.phone)
   if (updates.subject != null) patch.subject = String(updates.subject).trim()
   if (updates.monthlySalary != null) patch.monthly_salary = Number(updates.monthlySalary)
@@ -516,11 +540,15 @@ export async function updateGroup(id, updates, currentGroups = []) {
   const conflict = validateGroupSchedule(currentGroups, merged, id)
   if (conflict) throw new Error(conflict)
 
-  const scheduleChanged = (updates.schedule != null || updates.teacherId !== undefined)
+  const timetableChanged = updates.schedule != null
+    && timetableSignature(existing.schedule) !== timetableSignature(merged.schedule)
+  const teachersChanged = (updates.schedule != null || updates.teacherId !== undefined)
     && scheduleChangeSignature(existing.schedule, existing.teacherId)
       !== scheduleChangeSignature(merged.schedule, merged.teacherId)
+  const scheduleChanged = timetableChanged || teachersChanged
   if (scheduleChanged) {
     const reason = String(updates.scheduleReason || '').trim()
+      || (teachersChanged && !timetableChanged ? 'O‘qituvchi darsiga biriktirildi' : '')
     if (reason.length < 3) throw new Error('Jadval o‘zgarishining sababini kamida 3 ta belgi bilan yozing.')
     await createScheduleChange({
       requestId: crypto.randomUUID(),
@@ -528,8 +556,11 @@ export async function updateGroup(id, updates, currentGroups = []) {
       type: 'replace',
       validFrom: tashkentTodayValue(),
       schedule: merged.schedule.map((slot, index) => ({
-        ...slot,
         slotId: String(slot.slotId || `slot-${index}`),
+        day: Number(slot.day),
+        startTime: clockMinutes(slot.startTime),
+        endTime: clockMinutes(slot.endTime),
+        teacherId: slot.teacherId || null,
       })),
       reason,
     })
@@ -537,9 +568,6 @@ export async function updateGroup(id, updates, currentGroups = []) {
 
   const patch = {}
   if (updates.name != null) patch.name = updates.name
-  if (!scheduleChanged && updates.teacherId !== undefined) {
-    patch.teacher_id = merged.teacherId
-  }
   if (updates.monthlyFee != null) patch.monthly_fee = merged.monthlyFee
 
   if (Object.keys(patch).length) {
@@ -580,9 +608,12 @@ export async function addStudent(payload) {
   if (!name) throw new Error(translate('domain.error.studentNameRequired'))
   const password = String(payload.password || '')
   if (password.length < 6) throw new Error('O‘quvchi paroli kamida 6 belgidan iborat bo‘lishi kerak.')
+  const patronymic = String(payload.patronymic || '').trim()
+  if (patronymic.length < 2) throw new Error(translate('domain.error.patronymicRequired'))
   const { data, error } = await requireClient().functions.invoke('students', {
     body: {
       name,
+      patronymic,
       phone: normalizePhone(payload.phone),
       parent_phone: parentPhoneForDb(payload) ?? '',
       monthly_fee: 0,
@@ -609,6 +640,7 @@ export async function addStudent(payload) {
 export async function updateStudent(id, updates) {
   const patch = { action: 'update' }
   if (updates.name != null) patch.name = updates.name
+  if (updates.patronymic != null) patch.patronymic = String(updates.patronymic).trim()
   if (updates.phone != null) patch.phone = normalizePhone(updates.phone)
   const parentPacked = parentPhoneForDb(updates)
   if (parentPacked !== undefined) patch.parent_phone = parentPacked

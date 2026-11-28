@@ -133,6 +133,7 @@ export async function loadHomeworks(profile) {
 
 export async function loadGroups(profile) {
   assertConfigured()
+  if (profile?.role === 'student') return []
   const columns = profile?.role === 'teacher'
     ? 'id, name, teacher_id, schedule'
     : 'id, name, teacher_id, monthly_fee, schedule'
@@ -292,11 +293,12 @@ export async function loadHomeworkHistory(homeworkId) {
 
 export async function loadStudents(profile) {
   assertConfigured()
+  if (profile?.role === 'student') return []
   const columns = profile?.role === 'teacher'
-    ? 'id, name, phone'
+    ? 'id, name, patronymic, phone'
     : profile?.role === 'owner' || profile?.role === 'reception'
-      ? 'id, name, phone, parent_phone, monthly_fee, login, telegram_id'
-      : 'id, name, phone, parent_phone, monthly_fee'
+      ? 'id, name, patronymic, phone, parent_phone, monthly_fee, login, telegram_id'
+      : 'id, name, patronymic, phone, parent_phone, monthly_fee'
   // A’zolik: guruh kartalaridagi o‘quvchi soni, davomat ro‘yxati va oylik to‘lov hisobi uchun kerak.
   // Qabulxonada `profiles` jadvaliga ruxsat yo‘q — so‘rasa butun yuklash 403 bilan to‘xtardi.
   // Telegram holati: Mini App profili yoki bot orqali kod bilan ulanish (`telegram_links`).

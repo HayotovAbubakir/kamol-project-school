@@ -72,7 +72,6 @@ export default function FaceDevicesSection() {
           <ScanFace size={18} />
           {labels.devicesTitle()}
         </h2>
-        <p className="appearance-hint">{labels.devicesHint()}</p>
         {error ? <div className="alert alert-error">{error}</div> : null}
         {token ? (
           <div className="alert alert-success" role="status">
@@ -104,7 +103,7 @@ export default function FaceDevicesSection() {
               </div>
             ))}
           </div>
-        ) : <p className="appearance-hint">{labels.noDevices()}</p>}
+        ) : null}
 
         <form className="entity-form account-credentials-form" onSubmit={create}>
           <div className="field">

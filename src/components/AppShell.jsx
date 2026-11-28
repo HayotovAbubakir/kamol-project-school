@@ -1,17 +1,18 @@
 import {
+  Backpack,
   Banknote,
   Bell,
   CalendarDays,
   ChartColumn,
   ClipboardCheck,
-  GraduationCap,
-  HardHat,
   Home,
   Lock,
-  LogOut,
   Menu,
   MessageCircle,
   Palette,
+  Presentation,
+  ChevronDown,
+  Settings,
   PanelLeftClose,
   PanelLeftOpen,
   UserRound,
@@ -19,12 +20,14 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { prefetchPath, prefetchStaffWorkspace } from '../lib/prefetchRoutes'
 import { useAuth } from '../context/AuthContext'
 import { useLanguage } from '../context/LanguageContext'
 import { useNotifications } from '../context/NotificationContext'
+import { useUiPreferences } from '../context/UiPreferencesContext'
 import LiveBackground from './atmosphere/LiveBackground'
 import GlassPane from './GlassPane'
 import NotificationToasts from './NotificationToasts'
@@ -40,8 +43,8 @@ function buildNav(base, { ownerAccount = false } = {}) {
       labelKey: 'nav.education',
       items: [
         { to: `${base}/groups`, labelKey: 'nav.groups', icon: Users },
-        { to: `${base}/teachers`, labelKey: 'nav.teachers', icon: HardHat },
-        { to: `${base}/students`, labelKey: 'nav.students', icon: GraduationCap },
+        { to: `${base}/teachers`, labelKey: 'nav.teachers', icon: Presentation, nav: 'teachers' },
+        { to: `${base}/students`, labelKey: 'nav.students', icon: Backpack, nav: 'students' },
         { to: `${base}/schedule`, labelKey: 'nav.schedule', icon: CalendarDays },
         { to: `${base}/attendance`, labelKey: 'nav.attendance', icon: ClipboardCheck, end: true },
       ],
@@ -55,7 +58,8 @@ function buildNav(base, { ownerAccount = false } = {}) {
       ],
     },
     {
-      labelKey: 'nav.system',
+      labelKey: 'nav.settings',
+      collapsible: true,
       items: [
         { to: `${base}/notifications`, labelKey: 'nav.notifications', icon: Bell },
         { to: `${base}/questions`, labelKey: 'nav.questions', icon: MessageCircle },
@@ -79,8 +83,8 @@ const NAV = {
       labelKey: 'nav.education',
       items: [
         { to: '/reception/groups', labelKey: 'nav.groups', icon: Users },
-        { to: '/reception/teachers', labelKey: 'nav.teachers', icon: HardHat },
-        { to: '/reception/students', labelKey: 'nav.students', icon: GraduationCap },
+        { to: '/reception/teachers', labelKey: 'nav.teachers', icon: Presentation, nav: 'teachers' },
+        { to: '/reception/students', labelKey: 'nav.students', icon: Backpack, nav: 'students' },
         { to: '/reception/schedule', labelKey: 'nav.schedule', icon: CalendarDays },
         { to: '/reception/attendance', labelKey: 'nav.attendance', icon: ClipboardCheck },
         { to: '/reception/payments/debtors', labelKey: 'nav.debtors', icon: UserRound },
@@ -88,7 +92,8 @@ const NAV = {
       ],
     },
     {
-      labelKey: 'nav.system',
+      labelKey: 'nav.settings',
+      collapsible: true,
       items: [{ to: '/reception/settings/fon', labelKey: 'nav.appearance', icon: Palette }],
     },
   ],
@@ -99,8 +104,12 @@ const NAV = {
         { to: '/teacher/groups', labelKey: 'nav.myGroups', icon: Users },
         { to: '/teacher/attendance', labelKey: 'nav.attendance', icon: ClipboardCheck },
         { to: '/teacher/schedule', labelKey: 'nav.schedule', icon: CalendarDays },
-        { to: '/teacher/settings/fon', labelKey: 'nav.appearance', icon: Palette },
       ],
+    },
+    {
+      labelKey: 'nav.settings',
+      collapsible: true,
+      items: [{ to: '/teacher/settings/fon', labelKey: 'nav.appearance', icon: Palette }],
     },
   ],
 }
@@ -116,14 +125,14 @@ const BOTTOM_NAV = {
   owner: [
     { to: '/owner', labelKey: 'nav.home', end: true, icon: Home },
     { to: '/owner/groups', labelKey: 'nav.groups', icon: Users },
-    { to: '/owner/students', labelKey: 'nav.students', icon: GraduationCap },
+    { to: '/owner/students', labelKey: 'nav.students', icon: Backpack, nav: 'students' },
     { to: '/owner/finance', labelKey: 'nav.finance', icon: ChartColumn },
     { to: '/owner/questions', labelKey: 'nav.questions', icon: MessageCircle },
   ],
   reception: [
     { to: '/reception', labelKey: 'nav.home', end: true, icon: Home },
     { to: '/reception/groups', labelKey: 'nav.groups', icon: Users },
-    { to: '/reception/students', labelKey: 'nav.students', icon: GraduationCap },
+    { to: '/reception/students', labelKey: 'nav.students', icon: Backpack, nav: 'students' },
     { to: '/reception/attendance', labelKey: 'nav.attendance', icon: ClipboardCheck },
     { to: '/reception/questions', labelKey: 'nav.questions', icon: MessageCircle },
   ],
@@ -172,11 +181,101 @@ function readCollapsed() {
   }
 }
 
+function pathInGroup(pathname, items) {
+  return items.some((item) => (
+    item.end
+      ? pathname === item.to || pathname === `${item.to}/`
+      : pathname === item.to || pathname.startsWith(`${item.to}/`)
+  ))
+}
+
+const SETTINGS_NAV_KEY = 'kamol-settings-nav-open'
+
+function SettingsNavDropdown({ group, pathname, t, unreadCount, closeMobileNav }) {
+  const activeInside = pathInGroup(pathname, group.items)
+  const [open, setOpen] = useState(() => {
+    if (activeInside) return true
+    try {
+      return localStorage.getItem(SETTINGS_NAV_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const hasUnread = unreadCount > 0 && group.items.some((item) => item.icon === Bell)
+
+  useEffect(() => {
+    if (activeInside) setOpen(true)
+  }, [activeInside])
+
+  const toggle = () => {
+    setOpen((value) => {
+      const next = !value
+      try {
+        localStorage.setItem(SETTINGS_NAV_KEY, next ? '1' : '0')
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }
+
+  const prefetchAll = () => {
+    group.items.forEach((item) => prefetchPath(item.to))
+  }
+
+  return (
+    <div className={`nav-group nav-dropdown${open ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className={`nav-dropdown-trigger${activeInside ? ' is-active' : ''}${open ? ' is-open' : ''}`}
+        aria-expanded={open}
+        onClick={toggle}
+        onPointerEnter={prefetchAll}
+        onFocus={prefetchAll}
+      >
+        <span className="nav-link-icon-wrap">
+          <NavIcon icon={Settings} />
+          {hasUnread ? (
+            <span className="nav-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+          ) : null}
+        </span>
+        <span className="nav-dropdown-label">{t(group.labelKey)}</span>
+        <ChevronDown size={16} className="nav-dropdown-chevron" aria-hidden />
+      </button>
+      {open ? (
+        <div className="nav-dropdown-menu">
+          {group.items.map((item) => {
+            const showBadge = item.icon === Bell && unreadCount > 0
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onClick={closeMobileNav}
+                onPointerEnter={() => prefetchPath(item.to)}
+                className={({ isActive }) => `nav-dropdown-item${isActive ? ' active' : ''}`}
+              >
+                <span className="nav-link-icon-wrap">
+                  <NavIcon icon={item.icon} />
+                  {showBadge ? (
+                    <span className="nav-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+                  ) : null}
+                </span>
+                <span>{t(item.labelKey)}</span>
+              </NavLink>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 export default function AppShell({ role }) {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
+  const { prefs } = useUiPreferences()
   const { t } = useLanguage()
   const { unreadCount } = useNotifications()
-  const navigate = useNavigate()
   const { pathname } = useLocation()
   const links = NAV[role] || []
   const bottomLinks = BOTTOM_NAV[role] || []
@@ -272,6 +371,16 @@ export default function AppShell({ role }) {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  useEffect(() => {
+    const idle = window.requestIdleCallback
+      ? window.requestIdleCallback(() => prefetchStaffWorkspace(), { timeout: 1200 })
+      : window.setTimeout(() => prefetchStaffWorkspace(), 400)
+    return () => {
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle)
+      else window.clearTimeout(idle)
+    }
   }, [])
 
   useEffect(() => {
@@ -401,7 +510,7 @@ export default function AppShell({ role }) {
 
   return (
     <div className={`app-layout${sidebarCollapsed ? ' sidebar-collapsed' : ''}${mobileNavOpen ? ' nav-drawer-open' : ''}`}>
-      <LiveBackground />
+      {prefs.backgroundFx ? <LiveBackground /> : null}
       <div className="app-bg" aria-hidden>
         <div className="app-bg-noise" />
       </div>
@@ -424,44 +533,45 @@ export default function AppShell({ role }) {
         </div>
         <nav className="sidebar-nav">
           {links.map((group, index) => (
-            <div key={group.labelKey || `nav-${index}`} className="nav-group">
-              {group.labelKey ? <p className="nav-group-label">{t(group.labelKey)}</p> : null}
-              {group.items.map((item) => {
-                const showBadge = item.icon === Bell && unreadCount > 0
-                return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={closeMobileNav}
-                  className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-                >
-                  <span className="nav-link-icon-wrap">
-                    <NavIcon icon={item.icon} />
-                    {showBadge ? (
-                      <span className="nav-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
-                    ) : null}
-                  </span>
-                  <span>{t(item.labelKey)}</span>
-                </NavLink>
-                )
-              })}
-            </div>
+            group.collapsible ? (
+              <SettingsNavDropdown
+                key={group.labelKey || `nav-${index}`}
+                group={group}
+                pathname={pathname}
+                t={t}
+                unreadCount={unreadCount}
+                closeMobileNav={closeMobileNav}
+              />
+            ) : (
+              <div key={group.labelKey || `nav-${index}`} className="nav-group">
+                {group.labelKey ? <p className="nav-group-label">{t(group.labelKey)}</p> : null}
+                {group.items.map((item) => {
+                  const showBadge = item.icon === Bell && unreadCount > 0
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onClick={closeMobileNav}
+                      onPointerEnter={() => prefetchPath(item.to)}
+                      onFocus={() => prefetchPath(item.to)}
+                      className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                      data-nav={item.nav}
+                    >
+                      <span className="nav-link-icon-wrap">
+                        <NavIcon icon={item.icon} />
+                        {showBadge ? (
+                          <span className="nav-notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+                        ) : null}
+                      </span>
+                      <span>{t(item.labelKey)}</span>
+                    </NavLink>
+                  )
+                })}
+              </div>
+            )
           ))}
         </nav>
-        <div className="sidebar-footer">
-          <button
-            type="button"
-            className="btn btn-sidebar-logout"
-            onClick={async () => {
-              await logout()
-              navigate('/login')
-            }}
-          >
-            <LogOut size={16} />
-            {t('nav.logout')}
-          </button>
-        </div>
       </GlassPane>
 
       <div className="main-area">
@@ -491,7 +601,9 @@ export default function AppShell({ role }) {
           </div>
         </GlassPane>
         <main ref={contentRef} className="content-area page-shell">
-          <Outlet />
+          <Suspense fallback={<div className="page-pending" aria-busy="true" />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
 
@@ -507,7 +619,9 @@ export default function AppShell({ role }) {
                   to={item.to}
                   end={item.end}
                   className={`mobile-bottom-nav-item${active ? ' active' : ''}`}
+                  data-nav={item.nav}
                   onClick={closeMobileNav}
+                  onPointerEnter={() => prefetchPath(item.to)}
                 >
                   <span className="mobile-bottom-nav-icon">
                     <NavIcon icon={item.icon} size={28} />

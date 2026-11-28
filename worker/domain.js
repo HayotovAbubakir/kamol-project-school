@@ -1,6 +1,9 @@
 function minutes(value) {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || ''))
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value || '').trim())
+  if (!match) return null
+  const hours = Number(match[1])
+  if (hours > 23) return null
+  return hours * 60 + Number(match[2])
 }
 
 function slotTeacher(slot, group) {

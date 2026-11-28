@@ -115,7 +115,7 @@ export function getTrendDelta(trend, key) {
   if (!trend?.length || trend.length < 2) return null
   const prev = trend[trend.length - 2][key] ?? 0
   const curr = trend[trend.length - 1][key] ?? 0
-  if (prev === 0) return curr === 0 ? 0 : 100
+  if (prev === 0) return null
   return Math.round(((curr - prev) / Math.abs(prev)) * 100)
 }
 

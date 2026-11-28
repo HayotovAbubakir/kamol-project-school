@@ -26,7 +26,8 @@ export async function verifyTelegramInitData(initData, botToken, nowSeconds = Ma
   const authDate = Number(params.get('auth_date'))
   const userValue = params.get('user')
   if (!/^[a-f0-9]{64}$/i.test(suppliedHash) || !Number.isInteger(authDate) || authDate <= 0 || !userValue) return null
-  if (authDate > nowSeconds + 60 || nowSeconds - authDate > 3600) return null
+  // Telegram WebApp: auth_date odatda 24 soatgacha qabul qilinadi.
+  if (authDate > nowSeconds + 60 || nowSeconds - authDate > 86_400) return null
 
   const dataCheckString = [...params.entries()]
     .filter(([key]) => key !== 'hash')

@@ -7,6 +7,7 @@ import {
   buildStaffNotifications,
   dismissFromArchive,
   mergeLiveIntoArchive,
+  notificationDayISO,
   playNotificationSound,
   readNotificationArchive,
   readSeenNotificationIds,
@@ -106,13 +107,18 @@ export function NotificationProvider({ children }) {
     [currentItems, seen],
   )
 
-  const getItemsForMonth = useCallback((month, year) => (
-    [
-      ...archive.filter((item) => !item.dismissed && item.month === month && item.year === year),
-      ...scheduleItems.filter((item) => item.month === month && item.year === year
-        && !dismissedScheduleIds.has(item.id)),
+  const getItemsForRange = useCallback((fromISO, toISO) => {
+    const start = fromISO <= toISO ? fromISO : toISO
+    const end = fromISO <= toISO ? toISO : fromISO
+    const inRange = (item) => {
+      const day = notificationDayISO(item)
+      return day && day >= start && day <= end
+    }
+    return [
+      ...archive.filter((item) => !item.dismissed && inRange(item)),
+      ...scheduleItems.filter((item) => !dismissedScheduleIds.has(item.id) && inRange(item)),
     ].map(withIcon)
-  ), [archive, scheduleItems, dismissedScheduleIds])
+  }, [archive, scheduleItems, dismissedScheduleIds])
 
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((toast) => toast.id !== id))
@@ -205,10 +211,10 @@ export function NotificationProvider({ children }) {
       dismissToast,
       markAllRead,
       dismissNotification,
-      getItemsForMonth,
+      getItemsForRange,
       scheduleError,
     }),
-    [currentItems, unreadCount, toasts, dismissToast, markAllRead, dismissNotification, getItemsForMonth, scheduleError],
+    [currentItems, unreadCount, toasts, dismissToast, markAllRead, dismissNotification, getItemsForRange, scheduleError],
   )
 
   return (
@@ -229,7 +235,7 @@ export function useNotifications() {
       dismissToast: () => {},
       markAllRead: () => {},
       dismissNotification: () => {},
-      getItemsForMonth: () => [],
+      getItemsForRange: () => [],
       scheduleError: '',
     }
   }

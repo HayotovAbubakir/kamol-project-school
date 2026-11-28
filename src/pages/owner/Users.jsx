@@ -17,6 +17,7 @@ import { useLanguage } from '../../context/LanguageContext'
 import { staff as staffAccounts } from '../../lib/data/index.js'
 import { useDialog } from '../../context/DialogContext'
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
+import { joinDisplayName, joinPersonName, splitPersonName } from '../../lib/utils'
 import { translate as tr } from '../../i18n/runtime'
 
 export default function OwnerUsers() {
@@ -28,7 +29,16 @@ export default function OwnerUsers() {
   const receptionUsers = useMemo(() => staffUsers, [staffUsers])
   const [selectedId, setSelectedId] = useState(null)
   const [receptionOpen, setReceptionOpen] = useState(false)
-  const [receptionForm, setReceptionForm] = useState({ name: '', phone: '', role: 'reception', username: '', password: '' })
+  const emptyStaffForm = () => ({
+    firstName: '',
+    lastName: '',
+    patronymic: '',
+    phone: '',
+    role: 'reception',
+    username: '',
+    password: '',
+  })
+  const [receptionForm, setReceptionForm] = useState(emptyStaffForm())
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -53,13 +63,34 @@ export default function OwnerUsers() {
     if (!selected) return
     setEditingId(selected.id)
     setAutoUsername(false)
-    setReceptionForm({ name: selected.name, phone: selected.phone || '', role: selected.role, username: selected.username, password: '' })
+    const { firstName, lastName } = splitPersonName(selected.name)
+    setReceptionForm({
+      firstName,
+      lastName,
+      patronymic: selected.patronymic || '',
+      phone: selected.phone || '',
+      role: selected.role,
+      username: selected.username,
+      password: '',
+    })
     setError('')
     setReceptionOpen(true)
   }
 
   const submitAdmin = async (e) => {
     e.preventDefault()
+    const firstName = receptionForm.firstName.trim()
+    const lastName = receptionForm.lastName.trim()
+    const patronymic = receptionForm.patronymic.trim()
+    const name = joinPersonName(firstName, lastName)
+    if (!firstName || !lastName) {
+      setError(tr('Ism va familiyani kiriting.'))
+      return
+    }
+    if (patronymic.length < 2) {
+      setError(t('domain.error.patronymicRequired'))
+      return
+    }
     const username = receptionForm.username.trim()
     const password = receptionForm.password
     if (!autoUsername && staffUsers.some((u) => u.username.toLowerCase() === username.toLowerCase() && u.id !== editingId)) {
@@ -74,7 +105,8 @@ export default function OwnerUsers() {
     try {
       if (editingId) {
         await staffAccounts.update(editingId, {
-          name: receptionForm.name.trim(),
+          name,
+          patronymic,
           phone: receptionForm.phone.trim(),
           username,
           role: receptionForm.role,
@@ -82,7 +114,8 @@ export default function OwnerUsers() {
         })
       } else {
         await staffAccounts.create({
-          name: receptionForm.name.trim(),
+          name,
+          patronymic,
           phone: receptionForm.phone.trim(),
           role: receptionForm.role,
           username,
@@ -91,7 +124,7 @@ export default function OwnerUsers() {
         })
       }
       await reloadStaff()
-      setReceptionForm({ name: '', phone: '', role: 'reception', username: '', password: '' })
+      setReceptionForm(emptyStaffForm())
       setEditingId(null)
       setAutoUsername(true)
       setError('')
@@ -114,11 +147,14 @@ export default function OwnerUsers() {
         <div className="master-detail-head">
           <Avatar name={selected.name} />
           <div className="master-detail-head-main">
-            <h2>{selected.name}</h2>
+            <h2>{joinDisplayName(selected.name, selected.patronymic)}</h2>
             <p>@{selected.username}</p>
           </div>
           <StatusBadge tone={selected.is_active ? 'success' : 'danger'}>{selected.is_active ? tr('Faol') : tr('Nofaol')}</StatusBadge>
         </div>
+        {selected.role === 'teacher' && selected.teacher_missing ? (
+          <p className="page-empty">{tr('Bu akkaunt o‘qituvchi, lekin O‘qituvchilar ro‘yxatida yo‘q. Saqlasangiz, o‘qituvchi profili tiklanadi.')}</p>
+        ) : null}
         <div className="detail-meta-grid">
           <div className="detail-meta-item"><span>{t('common.login')}</span><strong>{selected.username}</strong></div>
           <div className="detail-meta-item"><span>{t('owner.users.role')}</span><strong>{selected.role === 'teacher' ? tr('O‘qituvchi') : tr('Qabulxona')}</strong></div>
@@ -129,8 +165,11 @@ export default function OwnerUsers() {
           className="btn-outline btn-sm"
           onClick={() => {
             setEditingId(selected.id)
+            const { firstName, lastName } = splitPersonName(selected.name)
             setReceptionForm({
-              name: selected.name,
+              firstName,
+              lastName,
+              patronymic: selected.patronymic || '',
               phone: selected.phone || '',
               role: selected.role,
               username: selected.username,
@@ -177,7 +216,7 @@ export default function OwnerUsers() {
               setError('')
               setEditingId(null)
               setAutoUsername(true)
-              setReceptionForm({ name: '', phone: '', role: 'reception', username: '', password: '' })
+              setReceptionForm(emptyStaffForm())
               setReceptionOpen(true)
             }}
           >
@@ -199,9 +238,9 @@ export default function OwnerUsers() {
                   key={receptionUser.id}
                   active={selectedId === receptionUser.id}
                   avatar={<Avatar name={receptionUser.name} size="sm" />}
-                  title={receptionUser.name}
-                  subtitle={`@${receptionUser.username}`}
-                  badge={<StatusBadge tone={receptionUser.is_active ? 'success' : 'danger'}>{receptionUser.is_active ? tr('Faol') : tr('Nofaol')}</StatusBadge>}
+                  title={joinDisplayName(receptionUser.name, receptionUser.patronymic)}
+                  subtitle={`@${receptionUser.username}${receptionUser.teacher_missing ? ` · ${tr('O‘qituvchi profili yo‘q')}` : ''}`}
+                  badge={<StatusBadge tone={receptionUser.teacher_missing ? 'warning' : (receptionUser.is_active ? 'success' : 'danger')}>{receptionUser.teacher_missing ? tr('Profil yo‘q') : (receptionUser.is_active ? tr('Faol') : tr('Nofaol'))}</StatusBadge>}
                   onClick={() => setSelectedId(receptionUser.id)}
                 />
               ))}
@@ -232,9 +271,19 @@ export default function OwnerUsers() {
       >
         {error ? <div className="alert alert-error">{error}</div> : null}
         <form id="reception-form" onSubmit={submitAdmin} className="entity-form">
-          <div className="field">
-            <label>{t('common.name')}</label>
-            <input className="input" value={receptionForm.name} onChange={(e) => setReceptionForm((current) => ({ ...current, name: e.target.value, username: autoUsername ? loginBaseFromName(e.target.value) : current.username }))} required />
+          <div className="form-grid-2">
+            <div className="field">
+              <label>{t('common.name')}</label>
+              <input className="input" value={receptionForm.firstName} onChange={(e) => setReceptionForm((current) => ({ ...current, firstName: e.target.value, username: autoUsername ? loginBaseFromName(joinPersonName(e.target.value, current.lastName)) : current.username }))} required />
+            </div>
+            <div className="field">
+              <label>{t('common.lastName')}</label>
+              <input className="input" value={receptionForm.lastName} onChange={(e) => setReceptionForm((current) => ({ ...current, lastName: e.target.value, username: autoUsername ? loginBaseFromName(joinPersonName(current.firstName, e.target.value)) : current.username }))} required />
+            </div>
+            <div className="field">
+              <label>{t('admin.label.patronymic')}</label>
+              <input className="input" value={receptionForm.patronymic} onChange={(e) => setReceptionForm((current) => ({ ...current, patronymic: e.target.value }))} required minLength={2} />
+            </div>
           </div>
           <div className="field">
             <label>{tr('Telefon')}</label>

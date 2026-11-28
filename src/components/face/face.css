@@ -24,11 +24,22 @@
   opacity: 0.7;
 }
 
-.face-panel-photos,
+.face-panel-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  max-width: 200px;
+}
+
 .face-capture-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.face-capture-stage-empty {
+  border: 1px dashed var(--border, rgba(127, 127, 127, 0.35));
+  background: rgba(127, 127, 127, 0.08);
 }
 
 .face-panel-photo {

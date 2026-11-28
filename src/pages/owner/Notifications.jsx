@@ -1,59 +1,74 @@
 import { useMemo, useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import Select from '../../components/Select'
 import { PageEnter } from '../../components/motion/PageMotion'
 import { EmptyState } from '../../components/ui'
 import { useNotifications } from '../../context/NotificationContext'
 import { useLanguage } from '../../context/LanguageContext'
-import { currentMonthYear } from '../../lib/utils'
-
-const MONTH_KEYS = [
-  'jan', 'feb', 'mar', 'apr', 'may', 'jun',
-  'jul', 'aug', 'sep', 'oct', 'nov', 'dec',
-]
-
-function buildYearOptions(centerYear) {
-  const years = new Set()
-  for (let y = centerYear - 3; y <= centerYear + 1; y += 1) years.add(y)
-  return [...years].sort((a, b) => b - a)
-}
+import { addDaysISO, todayISO } from '../../lib/utils'
 
 export default function OwnerNotifications() {
-  const { getItemsForMonth, dismissNotification, scheduleError } = useNotifications()
+  const { getItemsForRange, dismissNotification, scheduleError } = useNotifications()
   const { t } = useLanguage()
-  const initial = currentMonthYear()
-  const [month, setMonth] = useState(initial.month)
-  const [year, setYear] = useState(initial.year)
+  const today = todayISO()
+  const [from, setFrom] = useState(() => addDaysISO(today, -30))
+  const [to, setTo] = useState(today)
+  const [preset, setPreset] = useState('month')
 
-  const yearOptions = useMemo(() => buildYearOptions(initial.year), [initial.year])
-  const items = getItemsForMonth(month, year)
+  const applyPreset = (days, name) => {
+    setPreset(name)
+    setTo(today)
+    setFrom(addDaysISO(today, -days))
+  }
+
+  const items = useMemo(() => getItemsForRange(from, to), [getItemsForRange, from, to])
 
   return (
     <PageEnter>
       <div className="notif-page">
         {scheduleError ? <p className="schedule-change-error" role="alert">{scheduleError}</p> : null}
         <div className="notif-page-toolbar">
-          <div className="notif-month-pickers">
+          <div className="notif-quick">
+            <button
+              type="button"
+              className={`btn btn-outline btn-sm${preset === 'week' ? ' is-active' : ''}`}
+              onClick={() => applyPreset(7, 'week')}
+            >
+              {t('owner.notifications.lastWeek')}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-outline btn-sm${preset === 'month' ? ' is-active' : ''}`}
+              onClick={() => applyPreset(30, 'month')}
+            >
+              {t('owner.notifications.lastMonth')}
+            </button>
+          </div>
+          <div className="notif-range-pickers">
             <label className="notif-month-field">
-              <span>{t('common.month')}</span>
-              <Select
-                value={month}
-                onChange={(e) => setMonth(Number(e.target.value))}
-                options={MONTH_KEYS.map((key, index) => ({
-                  value: index + 1,
-                  label: t(`domain.month.${key}`),
-                }))}
+              <span>{t('common.from')}</span>
+              <input
+                type="date"
+                className="input"
+                value={from}
+                max={to || today}
+                onChange={(event) => {
+                  setPreset('')
+                  setFrom(event.target.value || from)
+                }}
               />
             </label>
             <label className="notif-month-field">
-              <span>{t('common.year')}</span>
-              <Select
-                value={year}
-                onChange={(e) => setYear(Number(e.target.value))}
-                options={yearOptions.map((y) => ({
-                  value: y,
-                  label: String(y),
-                }))}
+              <span>{t('common.to')}</span>
+              <input
+                type="date"
+                className="input"
+                value={to}
+                min={from}
+                max={today}
+                onChange={(event) => {
+                  setPreset('')
+                  setTo(event.target.value || to)
+                }}
               />
             </label>
           </div>

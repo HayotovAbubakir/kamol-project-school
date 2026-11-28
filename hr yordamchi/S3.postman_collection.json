@@ -1,0 +1,83 @@
+{
+  "info": {
+    "_postman_id": "2801619c-db5b-4bbc-a0b8-964df444b7b7",
+    "name": "S3",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "35111733",
+    "_collection_link": "https://go.postman.co/collection/35111733-2801619c-db5b-4bbc-a0b8-964df444b7b7?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "Files",
+      "item": [
+        {
+          "name": "Get file",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{DOMAIN}}/api/files/get/presigned-access/3b1a726d-e8ca-4911-9bfe-2e1bcdfd42e7/3e138bb3-3736-42a8-b71d-24ea13f4e5d2?get_type=view",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "files",
+                "get",
+                "presigned-access",
+                "3b1a726d-e8ca-4911-9bfe-2e1bcdfd42e7",
+                "3e138bb3-3736-42a8-b71d-24ea13f4e5d2"
+              ],
+              "query": [
+                {
+                  "key": "get_type",
+                  "value": "view"
+                }
+              ]
+            },
+            "description": "Birinchi paramsga backend dan qaytgan presigned uuid ni qo'yiladi, ikkinchi paramsga rasm uuid si qo'yiladi."
+          },
+          "response": []
+        },
+        {
+          "name": "Upload file",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "/Users/senior/Desktop/MyId/aaaa.jpg"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{DOMAIN}}/api/files/upload/presigned-access/6dc4c86c-b9e2-48bb-8e3c-cdeaefa0e5ee",
+              "host": [
+                "{{DOMAIN}}"
+              ],
+              "path": [
+                "api",
+                "files",
+                "upload",
+                "presigned-access",
+                "6dc4c86c-b9e2-48bb-8e3c-cdeaefa0e5ee"
+              ]
+            },
+            "description": "Birinchi paramsga backend dan qaytgan presigned uuid ni qo'yiladi."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

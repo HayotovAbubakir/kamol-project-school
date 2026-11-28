@@ -43,13 +43,16 @@ export default function TodayAbsent() {
         }
       />
 
+      {list.length === 0 ? (
+        <EmptyState title={t('owner.absentToday.empty')} />
+      ) : (
       <MasterDetail
         list={(
           <>
             <div className="master-list-head">
-              <span className="chart-card-meta">{t('owner.absentToday.date', { date: today })}</span>
+              <span className="master-list-period">{t('owner.absentToday.date', { date: today })}</span>
             </div>
-            {list.length === 0 ? null : list.map((item) => (
+            {list.map((item) => (
               <MasterListItem
                 key={`${item.id}-${item.groupId}`}
                 active={selectedId === item.id}
@@ -64,10 +67,8 @@ export default function TodayAbsent() {
           </>
         )}
         detail={
-          list.length === 0 ? (
-            <EmptyState title={t('owner.absentToday.empty')} />
-          ) : !selected ? (
-            <div className="master-detail-empty">{t('owner.absentToday.select')}</div>
+          !selected ? (
+            <p className="master-detail-empty">{t('owner.absentToday.select')}</p>
           ) : (
             <>
               <div className="master-detail-head">
@@ -107,6 +108,7 @@ export default function TodayAbsent() {
           )
         }
       />
+      )}
     </PageEnter>
   )
 }

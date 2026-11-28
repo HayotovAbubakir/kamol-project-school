@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../lib/api'
 import { onDataChanged } from '../lib/dataEvents'
-import { studentMonthlyFee } from '../lib/store'
+import { primaryGroupTeacherId, studentMonthlyFee } from '../lib/store'
 import { todayISO } from '../lib/utils'
 import { useAuth } from './AuthContext'
 import { translate } from '../i18n/runtime'
@@ -236,7 +236,33 @@ export function DataProvider({ children }) {
         })
       },
       async updateGroup(id, updates) {
-        await run([...STUDENT_SCOPES], () => api.updateGroup(id, updates, dataRef.current.groups))
+        await run([...STUDENT_SCOPES], () => api.updateGroup(id, updates, dataRef.current.groups), (prev) => {
+          const existing = prev.groups.find((item) => item.id === id)
+          if (!existing) return {}
+          const nextSchedule = updates.schedule != null ? updates.schedule : existing.schedule
+          const teacherId = updates.schedule != null
+            ? primaryGroupTeacherId({ schedule: nextSchedule, teacherId: updates.teacherId })
+            : (updates.teacherId !== undefined ? updates.teacherId : existing.teacherId)
+          const studentIds = updates.studentIds ?? existing.studentIds
+          return {
+            groups: prev.groups.map((item) => (item.id !== id ? item : {
+              ...item,
+              name: updates.name ?? item.name,
+              monthlyFee: updates.monthlyFee ?? item.monthlyFee,
+              teacherId: teacherId || null,
+              schedule: nextSchedule,
+              studentIds,
+            })),
+            ...(updates.studentIds ? {
+              students: prev.students.map((student) => ({
+                ...student,
+                groupIds: studentIds.includes(student.id)
+                  ? [...new Set([...(student.groupIds || []), id])]
+                  : (student.groupIds || []).filter((groupId) => groupId !== id),
+              })),
+            } : {}),
+          }
+        })
       },
       async deleteGroup(id) {
         await run([...STUDENT_SCOPES], () => api.deleteGroup(id), (prev) => ({

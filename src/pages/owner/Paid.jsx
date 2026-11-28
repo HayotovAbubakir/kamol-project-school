@@ -69,15 +69,16 @@ export default function OwnerPaid() {
 
   return (
     <PageEnter>
+      {paidList.length === 0 ? (
+        <EmptyState title={t('owner.paid.empty')} description={period} />
+      ) : (
       <MasterDetail
         list={(
           <>
             <div className="master-list-head">
-              <span className="chart-card-meta">{period}</span>
+              <span className="master-list-period">{period}</span>
             </div>
-            {paidList.length === 0 ? (
-              <EmptyState title={t('owner.paid.empty')} />
-            ) : paidList.map((item) => (
+            {paidList.map((item) => (
               <MasterListItem
                 key={item.id}
                 active={selectedId === item.id}
@@ -98,7 +99,7 @@ export default function OwnerPaid() {
         )}
         detail={
           !selected ? (
-            <div className="master-detail-empty">{paidList.length ? t('owner.paid.select') : t('owner.paid.empty')}</div>
+            <p className="master-detail-empty">{t('owner.paid.select')}</p>
           ) : (
             <>
               <div className="master-detail-head">
@@ -129,6 +130,7 @@ export default function OwnerPaid() {
           )
         }
       />
+      )}
     </PageEnter>
   )
 }

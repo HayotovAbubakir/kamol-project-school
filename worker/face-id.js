@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { getEffectiveLesson, timeToMinutes } from '../shared/schedule.js'
 import { canAccessEndpoint } from '../shared/role-permissions.js'
+import { enqueueHrStudentJob, hrIntegrationEnabled } from './hr-yordamchi/index.js'
 
 export const FACE_ANGLES = Object.freeze(['front', 'left', 'right'])
 export const FACE_VERIFY_MAJOR = 5
 export const FACE_VERIFY_MINOR = 75
 export const EARLY_WINDOW_MINUTES = 60
 export const ABSENT_GRACE_MINUTES = 5
-const MAX_FACE_BYTES = 400 * 1024
 const PHOTO_URL_TTL_MS = 60 * 60 * 1000
 const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
 const encoder = new TextEncoder()
@@ -191,20 +191,45 @@ function syncSummary(rows) {
   return 'synced'
 }
 
-function isJpeg(bytes) {
-  const header = new Uint8Array(bytes.slice(0, 3))
-  return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff
+function ascii(bytes, start, length) {
+  return String.fromCharCode(...bytes.slice(start, start + length))
+}
+
+/** Raster rasm: JPEG, PNG, WebP, GIF, BMP, TIFF, AVIF, HEIC. SVG qabul qilinmaydi. */
+export function sniffImage(bytes) {
+  const header = new Uint8Array(bytes.slice(0, 16))
+  if (header.length < 3) return null
+  if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' }
+  if (header.length >= 8 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47
+    && header[4] === 0x0d && header[5] === 0x0a && header[6] === 0x1a && header[7] === 0x0a) {
+    return { mime: 'image/png', ext: 'png' }
+  }
+  if (header[0] === 0x47 && header[1] === 0x49 && header[2] === 0x46 && header[3] === 0x38) return { mime: 'image/gif', ext: 'gif' }
+  if (header[0] === 0x42 && header[1] === 0x4d) return { mime: 'image/bmp', ext: 'bmp' }
+  if (header.length >= 12 && ascii(header, 0, 4) === 'RIFF' && ascii(header, 8, 4) === 'WEBP') return { mime: 'image/webp', ext: 'webp' }
+  if (header[0] === 0x49 && header[1] === 0x49 && header[2] === 0x2a && header[3] === 0) return { mime: 'image/tiff', ext: 'tiff' }
+  if (header[0] === 0x4d && header[1] === 0x4d && header[2] === 0 && header[3] === 0x2a) return { mime: 'image/tiff', ext: 'tiff' }
+  if (header.length >= 12 && ascii(header, 4, 4) === 'ftyp') {
+    const brand = ascii(header, 8, 4).toLowerCase()
+    if (brand === 'avif' || brand === 'avis') return { mime: 'image/avif', ext: 'avif' }
+    if (['heic', 'heix', 'heif', 'mif1', 'msf1'].includes(brand)) return { mime: 'image/heic', ext: 'heic' }
+  }
+  if (header[0] === 0 && header[1] === 0 && header[2] === 1 && header[3] === 0) return { mime: 'image/x-icon', ext: 'ico' }
+  return null
 }
 
 async function studentFaceDetails(env, studentId, origin) {
-  const [photos, sync, person] = await Promise.all([
+  const [photos, sync, person, student, devices] = await Promise.all([
     env.DB.prepare(`SELECT id, angle, r2_key, size_bytes, created_at FROM student_faces WHERE student_id = ?
       ORDER BY CASE angle WHEN 'front' THEN 0 WHEN 'left' THEN 1 ELSE 2 END`).bind(studentId).all(),
     env.DB.prepare(`SELECT fs.device_id, d.name AS device_name, fs.action, fs.status, fs.last_error, fs.synced_at, fs.updated_at
       FROM face_sync fs JOIN face_devices d ON d.id = fs.device_id WHERE fs.student_id = ?`).bind(studentId).all(),
     env.DB.prepare('SELECT employee_no FROM face_people WHERE student_id = ?').bind(studentId).first(),
+    env.DB.prepare(`SELECT hr_sync_status, hr_sync_error, hr_employee_id FROM students WHERE id = ?`).bind(studentId).first(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM face_devices WHERE is_active = 1').first(),
   ])
   const syncRows = sync.results || []
+  const hrEnabled = hrIntegrationEnabled(env)
   return {
     student_id: studentId,
     employee_no: person?.employee_no ?? null,
@@ -217,6 +242,11 @@ async function studentFaceDetails(env, studentId, origin) {
     }))),
     sync: syncRows,
     sync_status: syncSummary(syncRows),
+    hr_enabled: hrEnabled,
+    hr_sync_status: student?.hr_sync_status || null,
+    hr_sync_error: student?.hr_sync_error || null,
+    hr_employee_id: student?.hr_employee_id || null,
+    local_devices: Number(devices?.n || 0),
   }
 }
 
@@ -242,9 +272,13 @@ export async function handleFacePhoto(request, env) {
   }
   const object = await env.FILES.get(key)
   if (!object) return fail('File not found.', 404)
+  const storedType = String(object.httpMetadata?.contentType || '')
+  const byExt = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', tiff: 'image/tiff', heic: 'image/heic', avif: 'image/avif', ico: 'image/x-icon' }
+  const ext = key.split('.').pop()?.toLowerCase()
+  const contentType = storedType.startsWith('image/') ? storedType : (byExt[ext] || 'application/octet-stream')
   return new Response(object.body, {
     headers: {
-      'Content-Type': 'image/jpeg',
+      'Content-Type': contentType,
       'Cache-Control': 'private, max-age=300',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -367,14 +401,14 @@ export async function handleFaceStaffRoutes(request, env, profile, pathname) {
     const angle = String(form.get('angle') || '')
     if (!FACE_ANGLES.includes(angle)) return fail('Rasm burchagi noto‘g‘ri.')
     if (!(file instanceof File) || file.size <= 0) return fail('Rasm yuborilmadi.')
-    if (file.size > MAX_FACE_BYTES) return fail('Rasm hajmi 400 KB dan oshmasligi kerak.', 413)
     const bytes = await file.arrayBuffer()
-    if (!isJpeg(bytes)) return fail('Faqat JPEG rasm qabul qilinadi.', 415)
+    const image = sniffImage(bytes)
+    if (!image) return fail('Rasm formati qo‘llab-quvvatlanmaydi.', 415)
     const previous = await env.DB.prepare('SELECT id, r2_key FROM student_faces WHERE student_id = ? AND angle = ?')
       .bind(studentId, angle).first()
-    const key = `faces/${studentId}/${angle}-${crypto.randomUUID()}.jpg`
+    const key = `faces/${studentId}/${angle}-${crypto.randomUUID()}.${image.ext}`
     await env.FILES.put(key, bytes, {
-      httpMetadata: { contentType: 'image/jpeg' },
+      httpMetadata: { contentType: image.mime },
       customMetadata: { studentId, angle, uploaderId: profile.id },
     })
     await env.DB.batch([
@@ -384,11 +418,25 @@ export async function handleFaceStaffRoutes(request, env, profile, pathname) {
     ])
     if (previous) await env.FILES.delete(previous.r2_key)
     await queueFaceSync(env, studentId)
+    if (hrIntegrationEnabled(env) && angle === 'front') {
+      try {
+        await enqueueHrStudentJob(env, studentId, { reason: 'photo' })
+      } catch (error) {
+        console.error('HR student job enqueue failed', error instanceof Error ? error.name : 'UnknownError')
+      }
+    }
     return json({ data: await studentFaceDetails(env, studentId, origin) }, 201)
   }
 
   if (faces[2] === 'sync' && request.method === 'POST') {
     await queueFaceSync(env, studentId)
+    if (hrIntegrationEnabled(env)) {
+      try {
+        await enqueueHrStudentJob(env, studentId, { reason: 'photo' })
+      } catch (error) {
+        console.error('HR student job re-enqueue failed', error instanceof Error ? error.message : 'UnknownError')
+      }
+    }
     return json({ data: await studentFaceDetails(env, studentId, origin) })
   }
 

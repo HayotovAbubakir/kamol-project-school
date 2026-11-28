@@ -29,6 +29,18 @@ export default function FacePhotosPanel({ studentId, labels, confirm, onChanged 
     return () => { alive = false }
   }, [studentId])
 
+  useEffect(() => {
+    const hrActive = details?.hr_enabled
+      && ['pending', 'pending_photo', 'processing'].includes(details?.hr_sync_status)
+    if (!studentId || !hrActive) return undefined
+    const timer = setInterval(() => {
+      faceApi.details(studentId)
+        .then((data) => { setDetails(data); onChanged?.(data) })
+        .catch(() => {})
+    }, 12_000)
+    return () => clearInterval(timer)
+  }, [studentId, details?.hr_enabled, details?.hr_sync_status, onChanged])
+
   const apply = (data) => {
     setDetails(data)
     onChanged?.(data)
@@ -39,7 +51,8 @@ export default function FacePhotosPanel({ studentId, labels, confirm, onChanged 
     setSaving(true)
     setError('')
     try {
-      apply(await faceApi.uploadShots(studentId, shots))
+      const refreshed = await faceApi.uploadShots(studentId, shots)
+      apply(refreshed)
       setOpen(false)
       setShots({})
       setMessage(label('saved'))
@@ -76,7 +89,16 @@ export default function FacePhotosPanel({ studentId, labels, confirm, onChanged 
     <section className="face-panel" aria-label={label('title')}>
       <div className="face-panel-head">
         <strong>{label('title')}</strong>
-        {!loading ? <FaceSyncBadge status={details?.sync_status} photos={photos.length} labels={labels} /> : null}
+        {!loading ? (
+          <FaceSyncBadge
+            status={details?.sync_status}
+            photos={photos.length}
+            labels={labels}
+            hrEnabled={details?.hr_enabled}
+            hrStatus={details?.hr_sync_status}
+            localDevices={details?.local_devices}
+          />
+        ) : null}
       </div>
       {loading ? <p className="face-panel-muted">…</p> : (
         <>
@@ -94,6 +116,9 @@ export default function FacePhotosPanel({ studentId, labels, confirm, onChanged 
                 </figure>
               ))}
             </div>
+          ) : null}
+          {details?.hr_sync_status === 'error' && details?.hr_sync_error ? (
+            <p className="face-capture-error">{details.hr_sync_error}</p>
           ) : null}
           {details?.sync?.some((row) => row.status === 'error') ? (
             <p className="face-capture-error">{details.sync.find((row) => row.status === 'error')?.last_error}</p>
@@ -117,7 +142,7 @@ export default function FacePhotosPanel({ studentId, labels, confirm, onChanged 
           <button type="button" className="face-btn face-btn-primary" onClick={() => { setMessage(''); setOpen(true) }} disabled={loading}>
             <Camera size={16} /> {label('addOrUpdate')}
           </button>
-          {details?.sync_status === 'error' ? (
+          {(details?.sync_status === 'error' || details?.hr_sync_status === 'error') ? (
             <button type="button" className="face-btn" onClick={resync}><RefreshCw size={16} /> {label('retry')}</button>
           ) : null}
         </div>

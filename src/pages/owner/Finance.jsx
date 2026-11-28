@@ -2,7 +2,7 @@ import { Hourglass, Wallet } from 'lucide-react'
 import { FinancePieChart, RevenueTrendChart } from '../../lib/lazyCharts'
 import { PageEnter } from '../../components/motion/PageMotion'
 import { StatCard } from '../../components/ui'
-import { getFinanceBreakdown, getLast6MonthsTrend, getTrendDelta, getTrendSparkline } from '../../lib/analytics'
+import { getFinanceBreakdown, getLast6MonthsTrend } from '../../lib/analytics'
 import { useData } from '../../context/DataContext'
 import { useLanguage } from '../../context/LanguageContext'
 import { getFinanceSummary } from '../../lib/store'
@@ -24,9 +24,6 @@ export default function OwnerFinance() {
           value={formatMoney(finance.studentIncome)}
           icon={Wallet}
           tone="success"
-          featured
-          sparkline={getTrendSparkline(trend, 'paid')}
-          delta={getTrendDelta(trend, 'paid')}
         />
         <StatCard
           label={t('owner.finance.expected')}

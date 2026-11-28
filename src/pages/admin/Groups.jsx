@@ -2,7 +2,7 @@ import { BookOpen, ClipboardCopy, ClipboardPaste, Pencil, Plus, Trash2, Users } 
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import MoneyInput from '../../components/MoneyInput'
-import Select from '../../components/Select'
+import Select, { lastSelectCloseAt } from '../../components/Select'
 import { PageEnter } from '../../components/motion/PageMotion'
 import ScheduleChangeDialog from '../../components/ScheduleChangeDialog'
 import {
@@ -24,7 +24,7 @@ import { getGroupMonthFinance, groupTeacherIds, primaryGroupTeacherId, slotTeach
 import { groupSearchFields, matchesSearch } from '../../lib/search'
 import { DAYS, currentMonthYear, formatMoney, formatPhone } from '../../lib/utils'
 import { translate as tr } from '../../i18n/runtime'
-import { scheduleChangeSignature } from '../../lib/api'
+import { timetableSignature } from '../../lib/api'
 
 const emptySlot = () => ({ day: 1, startTime: '09:00', endTime: '10:30', teacherId: '' })
 const DAY_KEYS = {
@@ -101,6 +101,9 @@ export default function AdminGroups() {
   const [slotBusy, setSlotBusy] = useState(false)
 
   const setSlotTeacher = async (group, slotIndex, teacherId) => {
+    const current = slotTeacherId(group.schedule?.[slotIndex], group) || ''
+    if (String(current || '') === String(teacherId || '')) return
+    if (slotBusy) return
     setSlotBusy(true)
     setError('')
     try {
@@ -112,7 +115,9 @@ export default function AdminGroups() {
         endTime: slot.endTime,
         teacherId: i === slotIndex
           ? (teacherId || null)
-          : (slotTeacherId(slot, group) || null),
+          : (Object.hasOwn(slot, 'teacherId') || Object.hasOwn(slot, 'teacher_id')
+            ? (slot.teacherId ?? slot.teacher_id ?? null)
+            : (slotTeacherId(slot, group) || null)),
       }))
       await updateGroup(group.id, { schedule, scheduleReason: 'O‘qituvchi darsiga biriktirildi' })
     } catch (err) {
@@ -345,7 +350,7 @@ export default function AdminGroups() {
 
         <div className="card">
           <div className="card-header"><strong>{t('admin.label.schedule')}</strong></div>
-          <div className="group-schedule-edit" style={{ padding: '12px 16px 16px' }}>
+          <div className="group-schedule-edit">
             {data.teachers.length === 0 ? (
               <p className="group-teacher-empty">{t('admin.group.noTeachersYet')}</p>
             ) : null}
@@ -358,18 +363,27 @@ export default function AdminGroups() {
                     <strong>{t(DAY_KEYS[s.day])}</strong>
                     <span>{s.startTime}–{s.endTime}</span>
                   </div>
-                  <Select
-                    value={tid}
-                    disabled={slotBusy || data.teachers.length === 0}
-                    onChange={(e) => setSlotTeacher(selected, i, e.target.value || null)}
-                    options={[
-                      { value: '', label: t('admin.group.unassignedOption') },
-                      ...data.teachers.map((item) => ({ value: item.id, label: item.name })),
-                    ]}
-                  />
-                  <button type="button" className="btn btn-outline btn-sm"
-                    onClick={() => setScheduleChange({ group: selected, slotId })}>
-                   {tr('O‘zgartirish')}
+                  <div className="group-schedule-edit-teacher">
+                    <Select
+                      value={tid}
+                      disabled={slotBusy || data.teachers.length === 0}
+                      onChange={(e) => setSlotTeacher(selected, i, e.target.value || null)}
+                      options={[
+                        { value: '', label: t('admin.group.unassignedOption') },
+                        ...data.teachers.map((item) => ({ value: item.id, label: item.name })),
+                      ]}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm group-schedule-edit-action"
+                    disabled={slotBusy}
+                    onClick={() => {
+                      if (Date.now() - lastSelectCloseAt < 400) return
+                      setScheduleChange({ group: selected, slotId })
+                    }}
+                  >
+                    {tr('Vaqtni o‘zgartirish')}
                   </button>
                 </div>
               )
@@ -448,8 +462,7 @@ export default function AdminGroups() {
           {(() => {
             const editingGroup = data.groups.find((group) => group.id === editingId)
             const scheduleDirty = Boolean(editingGroup)
-              && scheduleChangeSignature(form.schedule, primaryGroupTeacherId({ schedule: form.schedule }))
-                !== scheduleChangeSignature(editingGroup.schedule, editingGroup.teacherId)
+              && timetableSignature(form.schedule) !== timetableSignature(editingGroup.schedule)
             if (!scheduleDirty) return null
             return (
               <div className="field">

@@ -1,13 +1,13 @@
 import { Camera, CameraOff, ImagePlus, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FACE_ANGLES, faceLabel } from './faceLabels.js'
-import { fileToFaceJpeg, videoFrameToFaceJpeg } from './faceImage.js'
+import { fileToFaceImage, videoFrameToFaceImage } from './faceImage.js'
 import './face.css'
 
-/**
- * Face ID uchun 3 ta yo‘naltirilgan rasm (to‘g‘ri, chapga, o‘ngga). Kamera ishlamasa galereyadan yuklanadi.
- * `onChange({ front: { blob, url }, ... })` — har bir o‘zgarishda.
- */
+const SINGLE = FACE_ANGLES.length === 1
+const PRIMARY_ANGLE = FACE_ANGLES[0]
+
+/** Bitta yuz rasmi (`front`). `onChange({ front: { blob, url } })`. */
 export default function FaceCapture({ labels, onChange, disabled = false }) {
   const label = (key, vars) => faceLabel(labels, key, vars)
   const videoRef = useRef(null)
@@ -15,7 +15,7 @@ export default function FaceCapture({ labels, onChange, disabled = false }) {
   const fileRef = useRef(null)
   const shotsRef = useRef({})
   const [shots, setShots] = useState({})
-  const [active, setActive] = useState('front')
+  const [active, setActive] = useState(PRIMARY_ANGLE)
   const [cameraOn, setCameraOn] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -76,7 +76,7 @@ export default function FaceCapture({ labels, onChange, disabled = false }) {
     if (!video?.videoWidth) return
     setBusy(true)
     try {
-      store(active, await videoFrameToFaceJpeg(video))
+      store(active, await videoFrameToFaceImage(video))
     } catch {
       setError(label('imageError'))
     } finally {
@@ -91,7 +91,7 @@ export default function FaceCapture({ labels, onChange, disabled = false }) {
     setBusy(true)
     setError('')
     try {
-      store(active, await fileToFaceJpeg(file))
+      store(active, await fileToFaceImage(file))
     } catch {
       setError(label('imageError'))
     } finally {
@@ -107,36 +107,39 @@ export default function FaceCapture({ labels, onChange, disabled = false }) {
     setActive(angle)
   }
 
-  const doneCount = FACE_ANGLES.filter((angle) => shots[angle]).length
+  const preview = shots[active]
 
   return (
-    <div className="face-capture">
-      <div className="face-capture-steps" role="tablist" aria-label={label('title')}>
-        {FACE_ANGLES.map((angle) => (
-          <button
-            key={angle}
-            type="button"
-            role="tab"
-            aria-selected={active === angle}
-            className={`face-capture-step${active === angle ? ' is-active' : ''}${shots[angle] ? ' is-done' : ''}`}
-            onClick={() => setActive(angle)}
-            disabled={disabled}
-          >
-            {shots[angle]
-              ? <img src={shots[angle].url} alt={label(angle)} />
-              : <span className="face-capture-step-empty"><Camera size={18} /></span>}
-            <span>{label(angle)}</span>
-          </button>
-        ))}
-      </div>
-      <p className="face-capture-instruction"><strong>{label(active)}</strong> — {label(`${active}Hint`)} · {doneCount}/3</p>
+    <div className={`face-capture${SINGLE ? ' face-capture-single' : ''}`}>
+      {!SINGLE ? (
+        <div className="face-capture-steps" role="tablist" aria-label={label('title')}>
+          {FACE_ANGLES.map((angle) => (
+            <button
+              key={angle}
+              type="button"
+              role="tab"
+              aria-selected={active === angle}
+              className={`face-capture-step${active === angle ? ' is-active' : ''}${shots[angle] ? ' is-done' : ''}`}
+              onClick={() => setActive(angle)}
+              disabled={disabled}
+            >
+              {shots[angle]
+                ? <img src={shots[angle].url} alt={label(angle)} />
+                : <span className="face-capture-step-empty"><Camera size={18} /></span>}
+              <span>{label(angle)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {cameraOn ? (
         <div className="face-capture-stage">
           <video ref={videoRef} playsInline muted autoPlay />
           <div className={`face-capture-oval is-${active}`} aria-hidden="true" />
         </div>
-      ) : shots[active] ? (
-        <div className="face-capture-stage"><img src={shots[active].url} alt={label(active)} /></div>
+      ) : preview ? (
+        <div className="face-capture-stage">
+          <img src={preview.url} alt={label(active)} />
+        </div>
       ) : null}
       {error ? <p className="face-capture-error" role="alert">{error}</p> : null}
       <div className="face-capture-actions">
@@ -152,7 +155,7 @@ export default function FaceCapture({ labels, onChange, disabled = false }) {
             <Camera size={16} /> {label('startCamera')}
           </button>
         )}
-        {shots[active] ? (
+        {preview ? (
           <button type="button" className="face-btn" onClick={() => retake(active)} disabled={disabled}>
             <RotateCcw size={16} /> {label('retake')}
           </button>
@@ -160,7 +163,7 @@ export default function FaceCapture({ labels, onChange, disabled = false }) {
         <button type="button" className="face-btn" onClick={() => fileRef.current?.click()} disabled={busy || disabled}>
           <ImagePlus size={16} /> {label('upload')}
         </button>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onFile} />
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
       </div>
     </div>
   )

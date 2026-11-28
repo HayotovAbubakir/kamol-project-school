@@ -1,4 +1,4 @@
-import { Banknote, Check, Copy, Eye, EyeOff, GraduationCap, KeyRound, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react'
+import { Backpack, Banknote, Check, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import PhoneInput from '../../components/PhoneInput'
@@ -25,7 +25,7 @@ import { parseParentPhones, formatPhoneDisplay, isCompletePhone, isEmptyPhone, p
 import { changeStudentPassword, revealStudentPassword } from '../../lib/api'
 import { matchesSearch, studentSearchFields } from '../../lib/search'
 import { translate as tr } from '../../i18n/runtime'
-import { currentMonthYear, formatDate, formatMoney, formatPhone, joinPersonName, splitPersonName, todayISO } from '../../lib/utils'
+import { currentMonthYear, formatDate, formatMoney, formatPhone, joinDisplayName, joinPersonName, splitPersonName, todayISO } from '../../lib/utils'
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
 import FaceCapture from '../../components/face/FaceCapture.jsx'
 import FacePhotosPanel from '../../components/face/FacePhotosPanel.jsx'
@@ -36,6 +36,7 @@ import { faceApi } from '../../lib/faceApi.js'
 const emptyForm = () => ({
   firstName: '',
   lastName: '',
+  patronymic: '',
   username: '',
   autoUsername: true,
   password: '',
@@ -246,6 +247,7 @@ export default function AdminStudents() {
     setForm({
       firstName,
       lastName,
+      patronymic: student.patronymic || '',
       username: student.username || '',
       autoUsername: false,
       password: '',
@@ -294,8 +296,13 @@ export default function AdminStudents() {
     setError('')
     const firstName = form.firstName.trim()
     const lastName = form.lastName.trim()
+    const patronymic = form.patronymic.trim()
     if (!firstName || !lastName) {
       setError(t('domain.error.studentNameRequired'))
+      return
+    }
+    if (patronymic.length < 2) {
+      setError(t('domain.error.patronymicRequired'))
       return
     }
     if (isEmptyPhone(form.phone)) {
@@ -319,6 +326,7 @@ export default function AdminStudents() {
     try {
       const payload = {
         name: joinPersonName(firstName, lastName),
+        patronymic,
         phone: form.phone,
         username: form.username || loginBaseFromName(joinPersonName(firstName, lastName)),
         autoUsername: form.autoUsername,
@@ -435,7 +443,7 @@ export default function AdminStudents() {
         <header className="student-card-head">
           <Avatar name={selected.name} />
           <div className="student-card-id">
-            <h2>{selected.name}</h2>
+            <h2>{joinDisplayName(selected.name, selected.patronymic)}</h2>
             <p>{selected.phone ? formatPhone(selected.phone) : t('admin.student.phoneMissing')}</p>
             {groups.length > 0 && (
               <div className="student-card-chips">
@@ -524,6 +532,18 @@ export default function AdminStudents() {
                   {revealedPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
               </div>
+              <div>
+                <dt>{t('admin.label.studentPhone')}</dt>
+                <dd>{selected.phone ? formatPhoneDisplay(selected.phone) : t('admin.student.phoneMissing')}</dd>
+                <span />
+              </div>
+              {selected.patronymic ? (
+                <div>
+                  <dt>{t('admin.label.patronymic')}</dt>
+                  <dd>{selected.patronymic}</dd>
+                  <span />
+                </div>
+              ) : null}
               {fatherPhone ? (
                 <div>
                   <dt>{t('admin.label.fatherPhone')}</dt>
@@ -645,7 +665,7 @@ export default function AdminStudents() {
       />
 
       <div className="stat-grid stat-grid-3">
-        <StatCard label={t('admin.label.students')} value={data.students.length} icon={GraduationCap} tone="default" />
+        <StatCard label={t('admin.label.students')} value={data.students.length} icon={Backpack} tone="default" />
         <StatCard label={t('admin.status.paidCount')} value={paidCount} icon={Wallet} tone="success" />
         <StatCard label={t('admin.status.debtor')} value={debtorCount} icon={Wallet} tone="danger" />
       </div>
@@ -727,14 +747,16 @@ export default function AdminStudents() {
                 <input className="input" value={form.lastName} onChange={(e) => setForm((current) => ({ ...current, lastName: e.target.value, username: current.autoUsername ? loginBaseFromName(joinPersonName(current.firstName, e.target.value)) : current.username }))} required />
               </div>
               <div className="field">
+                <label>{t('admin.label.patronymic')}</label>
+                <input className="input" value={form.patronymic} onChange={(e) => setForm((current) => ({ ...current, patronymic: e.target.value }))} required minLength={2} placeholder="Masalan: Zikrulloh o‘g‘li" />
+              </div>
+              <div className="field">
                 <label>Mini App login</label>
                 <input className="input" value={form.username} onChange={(e) => setForm((current) => ({ ...current, username: e.target.value, autoUsername: false }))} required />
-                <small>Ism.familiya ko‘rinishida, faqat lotin harflari; band bo‘lsa avtomatik raqam qo‘shiladi.</small>
               </div>
               {!editingId && <div className="field">
                 <label>O‘quvchi paroli (kamida 6 belgi)</label>
                 <input type="password" className="input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" minLength={6} required />
-                <small>{form.password.length < 6 ? 'Kuchsiz — kamida 6 belgi kiriting.' : form.password.length < 10 ? 'O‘rtacha parol.' : 'Kuchli parol.'}</small>
               </div>}
             </div>
           </section>
@@ -796,7 +818,6 @@ export default function AdminStudents() {
                 <strong>{faceLabels.title()}</strong>
                 <span className="field-optional">({faceLabels.optional()})</span>
               </header>
-              <p className="text-sm text-muted">{faceLabels.hint()}</p>
               <FaceCapture key={faceCaptureKey} labels={faceLabels} onChange={setFaceShots} disabled={saving} />
             </section>
           )}

@@ -18,6 +18,11 @@ export function joinPersonName(firstName = '', lastName = '') {
   return [firstName, lastName].map((part) => String(part || '').trim()).filter(Boolean).join(' ')
 }
 
+/** Ko‘rinish: ism familiya + sharif (bazada `name` va `patronymic` alohida). */
+export function joinDisplayName(name = '', patronymic = '') {
+  return [name, patronymic].map((part) => String(part || '').trim()).filter(Boolean).join(' ')
+}
+
 export function cn(...inputs) {
   return twMerge(clsx(inputs))
 }
@@ -87,6 +92,26 @@ export function schoolDateParts(date = new Date()) {
 /** Bugungi sana Asia/Tashkent bo‘yicha (YYYY-MM-DD). */
 export function todayISO() {
   const { year, month, day } = schoolDateParts()
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+/** YYYY-MM-DD ni kalendar kuni bo‘yicha siljitadi. */
+export function addDaysISO(iso, days) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').slice(0, 10))
+  if (!match) return todayISO()
+  const utc = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + Number(days || 0))
+  const date = new Date(utc)
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`
+}
+
+/** Qiymatni maktab kalendari kuni (YYYY-MM-DD) qilib qaytaradi. */
+export function schoolDayISO(value) {
+  if (value == null || value === '') return ''
+  if (typeof value === 'number') return schoolDayISO(new Date(value))
+  const raw = String(value)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw.slice(0, 10)) && raw.length <= 10) return raw.slice(0, 10)
+  const { year, month, day } = schoolDateParts(value instanceof Date ? value : new Date(value))
+  if (!year) return ''
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 

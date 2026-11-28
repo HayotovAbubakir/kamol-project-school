@@ -1,9 +1,9 @@
 // Face ID matnlari: [o‘zbekcha, ruscha, inglizcha]. Sayt `face.<kalit>` sifatida, Mini App o‘zbekcha matn bo‘yicha ishlatadi.
 export const FACE_TEXT = {
-  title: ['Face ID rasmlari', 'Фото для Face ID', 'Face ID photos'],
-  hint: ['3 ta rasm: to‘g‘ri, biroz chapga va biroz o‘ngga.', '3 фото: прямо, чуть влево и чуть вправо.', '3 photos: straight, slightly left and slightly right.'],
-  front: ['To‘g‘ri', 'Прямо', 'Front'],
-  frontHint: ['Kameraga to‘g‘ri qarang', 'Смотрите прямо в камеру', 'Look straight at the camera'],
+  title: ['Yuz rasmi', 'Фото лица', 'Face photo'],
+  hint: ['', '', ''],
+  front: ['Yuz rasmi', 'Фото лица', 'Face photo'],
+  frontHint: ['', '', ''],
   left: ['Biroz chapga', 'Чуть влево', 'Slightly left'],
   leftHint: ['Boshni biroz chapga buring', 'Слегка поверните голову влево', 'Turn your head slightly left'],
   right: ['Biroz o‘ngga', 'Чуть вправо', 'Slightly right'],
@@ -14,11 +14,11 @@ export const FACE_TEXT = {
   retake: ['Qayta olish', 'Переснять', 'Retake'],
   upload: ['Galereyadan yuklash', 'Загрузить из галереи', 'Upload from gallery'],
   cameraError: ['Kamerani ochib bo‘lmadi. Galereyadan yuklang.', 'Не удалось открыть камеру. Загрузите из галереи.', 'Could not open the camera. Upload from the gallery.'],
-  imageError: ['Rasmni o‘qib bo‘lmadi. JPEG yoki PNG tanlang.', 'Не удалось прочитать фото. Выберите JPEG или PNG.', 'Could not read the image. Choose a JPEG or PNG.'],
-  save: ['Rasmlarni saqlash', 'Сохранить фото', 'Save photos'],
+  imageError: ['Rasmni o‘qib bo‘lmadi. Boshqa rasm tanlang.', 'Не удалось прочитать фото. Выберите другое изображение.', 'Could not read the image. Choose another photo.'],
+  save: ['Saqlash', 'Сохранить', 'Save'],
   saving: ['Saqlanmoqda…', 'Сохранение…', 'Saving…'],
   saved: ['Rasmlar saqlandi.', 'Фото сохранены.', 'Photos saved.'],
-  addOrUpdate: ['Rasm qo‘shish / yangilash', 'Добавить / обновить фото', 'Add / update photos'],
+  addOrUpdate: ['Rasm qo‘shish', 'Добавить фото', 'Add photo'],
   cancel: ['Bekor qilish', 'Отмена', 'Cancel'],
   delete: ['O‘chirish', 'Удалить', 'Delete'],
   deletePhotoConfirm: ['Bu rasm o‘chirilsinmi? Qurilmadagi yuz ham yangilanadi.', 'Удалить это фото? Лицо в терминале тоже обновится.', 'Delete this photo? The face on the terminal will be updated too.'],
@@ -28,6 +28,11 @@ export const FACE_TEXT = {
   statusPending: ['Qurilmaga yuklanmoqda', 'Ожидает загрузки в терминал', 'Waiting for terminal sync'],
   statusError: ['Qurilmaga yuklashda xato', 'Ошибка загрузки в терминал', 'Terminal sync error'],
   noDevice: ['Face ID qurilmasi hali ulanmagan', 'Терминал Face ID ещё не подключён', 'No Face ID terminal connected yet'],
+  statusSaved: ['Rasm saqlandi', 'Фото сохранено', 'Photo saved'],
+  statusHrSynced: ['HR Yordamchiga yuklandi', 'Отправлено в HR Yordamchi', 'Synced to HR Yordamchi'],
+  statusHrPending: ['HR Yordamchiga yuborilmoqda…', 'Отправляется в HR Yordamchi…', 'Sending to HR Yordamchi…'],
+  statusHrProcessing: ['HR da xodim yaratilmoqda…', 'Создание сотрудника в HR…', 'Creating employee in HR…'],
+  statusHrError: ['HR ga yuborishda xato', 'Ошибка отправки в HR', 'HR sync error'],
   uploadFailed: ['O‘quvchi saqlandi, lekin rasmlar yuklanmadi', 'Ученик сохранён, но фото не загрузились', 'Student saved, but photos were not uploaded'],
   optional: ['ixtiyoriy, keyin ham qo‘shish mumkin', 'необязательно, можно добавить позже', 'optional, can be added later'],
   sourceFace: ['Face ID', 'Face ID', 'Face ID'],
@@ -63,7 +68,7 @@ export const FACE_TEXT = {
   finalizeDone: ['Yopilgan darslar: {closed}, kelmadi: {absent}', 'Закрыто уроков: {closed}, отсутствуют: {absent}', 'Lessons closed: {closed}, absent: {absent}'],
 }
 
-export const FACE_ANGLES = ['front', 'left', 'right']
+export const FACE_ANGLES = ['front']
 
 export function faceLabel(labels, key, vars) {
   const custom = labels?.[key]

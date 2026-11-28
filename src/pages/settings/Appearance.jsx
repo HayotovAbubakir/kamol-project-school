@@ -1,16 +1,25 @@
 import { useRef, useState } from 'react'
-import { ImagePlus, Languages, Moon, Sun } from 'lucide-react'
+import { ImagePlus, Languages, Moon, Square, Sun, LogOut } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { PageEnter } from '../../components/motion/PageMotion'
+import AppearanceChoice from '../../components/home/AppearanceChoice'
+import { useAuth } from '../../context/AuthContext'
+import { useDialog } from '../../context/DialogContext'
 import { useLanguage } from '../../context/LanguageContext'
 import { useTheme } from '../../context/ThemeContext'
+import { useUiPreferences } from '../../context/UiPreferencesContext'
 import { useWallpaper } from '../../context/WallpaperContext'
 import { LIVE_WALLPAPERS } from '../../lib/liveWallpapers'
 import GlassPane from '../../components/GlassPane'
 
 export default function AppearanceSettings() {
   const inputRef = useRef(null)
+  const navigate = useNavigate()
+  const { logout } = useAuth()
+  const { confirm } = useDialog()
   const { language, setLanguage, t } = useLanguage()
   const { theme, setTheme } = useTheme()
+  const { prefs, setPrefs } = useUiPreferences()
   const {
     url,
     kind,
@@ -58,6 +67,61 @@ export default function AppearanceSettings() {
               </button>
             ))}
           </div>
+        </section>
+
+        <section className="appearance-section appearance-divider-section">
+          <h2 className="appearance-title">{t('appearance.interface')}</h2>
+          <p className="appearance-hint">{t('appearance.layoutHint')}</p>
+          <AppearanceChoice
+            label={t('appearance.surface')}
+            value={prefs.cards ? prefs.surface : 'off'}
+            onChange={(value) => {
+              if (value === 'off') setPrefs({ cards: false })
+              else setPrefs({ cards: true, surface: value })
+            }}
+            options={[
+              { value: 'solid', label: t('appearance.surfaceSolid') },
+              { value: 'glass', label: t('appearance.surfaceGlass') },
+              { value: 'off', label: t('appearance.surfaceOff') },
+            ]}
+          />
+          <AppearanceChoice
+            label={t('appearance.motion')}
+            value={prefs.motion}
+            onChange={(motion) => setPrefs({ motion })}
+            options={[
+              { value: 'minimal', label: t('appearance.motionMinimal') },
+              { value: 'smooth', label: t('appearance.motionSmooth') },
+            ]}
+          />
+          <AppearanceChoice
+            label={t('appearance.density')}
+            value={prefs.density}
+            onChange={(density) => setPrefs({ density })}
+            options={[
+              { value: 'compact', label: t('appearance.densityCompact') },
+              { value: 'normal', label: t('appearance.densityNormal') },
+              { value: 'comfort', label: t('appearance.densityComfort') },
+            ]}
+          />
+          <AppearanceChoice
+            label={t('appearance.radius')}
+            value={prefs.radius}
+            onChange={(radius) => setPrefs({ radius })}
+            options={[
+              { value: 'sharp', label: t('appearance.radiusSharp'), icon: <Square size={14} /> },
+              { value: 'round', label: t('appearance.radiusRound') },
+            ]}
+          />
+          <AppearanceChoice
+            label={t('appearance.backgroundFx')}
+            value={prefs.backgroundFx ? 'on' : 'off'}
+            onChange={(value) => setPrefs({ backgroundFx: value === 'on' })}
+            options={[
+              { value: 'off', label: t('appearance.motionMinimal') },
+              { value: 'on', label: t('appearance.motionSmooth') },
+            ]}
+          />
         </section>
 
         <section className="appearance-section appearance-divider-section">
@@ -171,6 +235,26 @@ export default function AppearanceSettings() {
               </>
             ) : null}
           </div>
+        </section>
+
+        <section className="appearance-section appearance-divider-section appearance-logout-section">
+          <button
+            type="button"
+            className="btn btn-outline btn-sm appearance-logout-btn"
+            onClick={async () => {
+              const ok = await confirm({
+                message: t('appearance.logoutConfirm'),
+                confirmLabel: t('nav.logout'),
+                tone: 'danger',
+              })
+              if (!ok) return
+              await logout()
+              navigate('/login')
+            }}
+          >
+            <LogOut size={16} />
+            {t('nav.logout')}
+          </button>
         </section>
       </GlassPane>
     </PageEnter>

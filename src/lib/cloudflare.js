@@ -63,6 +63,33 @@ function emitAuth(event, session) {
   for (const listener of memoryListeners) listener(event, session)
 }
 
+function accessExpiresAtMs(session) {
+  const exp = Number(session?.expires_at)
+  if (Number.isFinite(exp) && exp > 1e9) return exp * 1000
+  const token = session?.access_token
+  if (!token || typeof token !== 'string') return 0
+  try {
+    const payload = token.split('.')[1]
+    if (!payload) return 0
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    return Number(json?.exp) > 0 ? Number(json.exp) * 1000 : 0
+  } catch {
+    return 0
+  }
+}
+
+function isAccessFresh(session) {
+  if (!session?.access_token) return false
+  const expiresAt = accessExpiresAtMs(session)
+  if (!expiresAt) return true
+  return Date.now() < expiresAt - 15_000
+}
+
+async function ensureFreshSession(session) {
+  if (isAccessFresh(session)) return session
+  return refreshSession(session)
+}
+
 let refreshInFlight = null
 
 /**
@@ -110,7 +137,7 @@ export async function authFetch(path, init = {}) {
     ...init,
     headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
   })
-  const session = readSession()
+  const session = await ensureFreshSession(readSession())
   if (!session?.access_token) throw new Error('Sessiya tugagan. Qayta kiring.')
   let response
   try {
@@ -372,7 +399,7 @@ class CloudflareClient {
         const { response, result } = await request('/api/auth/telegram', { body: { initData } })
         if (!response.ok) {
           const error = new Error(result.error || 'Telegram orqali kirib bo‘lmadi.')
-          error.code = result.code
+          if (result.code) error.code = result.code
           return { data: { user: null, session: null }, error }
         }
         writeSession(result.session)
@@ -390,7 +417,12 @@ class CloudflareClient {
         const { response, result } = await request('/api/auth/telegram/password', {
           body: { initData, username, password },
         })
-        if (!response.ok) return { data: { user: null, session: null }, error: new Error(result.error || 'Login yoki parol noto‘g‘ri.') }
+        if (!response.ok) {
+          const error = new Error(result.error || 'Login yoki parol noto‘g‘ri.')
+          if (result.code) error.code = result.code
+          error.status = response.status
+          return { data: { user: null, session: null }, error }
+        }
         writeSession(result.session)
         emitAuth('SIGNED_IN', result.session)
         return { data: result, error: null }
@@ -400,8 +432,12 @@ class CloudflareClient {
     },
 
     async getSession() {
-      const session = readSession()
+      let session = readSession()
       if (!session?.access_token) return { data: { session: null }, error: null }
+      if (!isAccessFresh(session)) {
+        session = await refreshSession(session)
+        if (!session?.access_token) return { data: { session: null }, error: null }
+      }
       try {
         const { response, result } = await request('/api/auth/me', { token: session.access_token })
         if (!response.ok) {
@@ -420,8 +456,12 @@ class CloudflareClient {
     },
 
     async getUser() {
-      const session = readSession()
+      let session = readSession()
       if (!session?.access_token) return { data: { user: null }, error: new Error('Login required.') }
+      if (!isAccessFresh(session)) {
+        session = await refreshSession(session)
+        if (!session?.access_token) return { data: { user: null }, error: new Error('Login required.') }
+      }
       try {
         const { response, result } = await request('/api/auth/me', { token: session.access_token })
         if (!response.ok) return { data: { user: null }, error: new Error(result.error || 'Session expired.') }
