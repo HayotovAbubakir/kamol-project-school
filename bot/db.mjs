@@ -176,7 +176,7 @@ export async function getPaymentsForStudent(db, studentId, limit = 8) {
   return (data || []).filter((row) => !row.voided_at).slice(0, limit)
 }
 
-export async function getAttendanceForStudent(db, studentId, days = 14) {
+export async function getAttendanceForStudent(db, studentId, days = 60) {
   const today = new Date(`${tashkentDateISO()}T12:00:00Z`)
   today.setUTCDate(today.getUTCDate() - days)
   const { data, error } = await db.from('attendance')

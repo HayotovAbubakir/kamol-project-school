@@ -211,7 +211,7 @@ async function replyHolat(ctx, db, student, webAppUrl) {
 }
 
 async function replyDavomat(ctx, db, student, webAppUrl) {
-  const rows = await getAttendanceForStudent(db, student.id, 14)
+  const rows = await getAttendanceForStudent(db, student.id, 60)
   await ctx.reply(attendanceText(rows), { reply_markup: mainKeyboard(webAppUrl) })
 }
 

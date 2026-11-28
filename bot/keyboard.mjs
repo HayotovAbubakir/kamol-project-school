@@ -43,7 +43,7 @@ export const BOT_COMMANDS = [
   { command: 'menu', description: 'Asosiy menyu' },
   { command: 'holat', description: 'Shu oy to‘lov holati va guruhlar' },
   { command: 'jadval', description: 'Yaqin 14 kunlik dars jadvali' },
-  { command: 'davomat', description: 'Oxirgi 14 kunlik davomat' },
+  { command: 'davomat', description: 'Oxirgi 60 kunlik davomat' },
   { command: 'tolov', description: 'To‘lovlar tarixi' },
   { command: 'savol', description: 'Qabulxonaga savol yuborish' },
   { command: 'login', description: 'Login va parol bilan kirish' },

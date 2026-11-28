@@ -1990,11 +1990,11 @@ describe('Face ID attendance', () => {
 
   it('applies the present/late rule within the early window and builds short notices', () => {
     const lesson = { startTime: '14:00', endTime: '15:30' }
-    expect(faceAttendanceStatus(13 * 60 - 1, lesson)).toBeNull()
+    expect(faceAttendanceStatus(8 * 60, lesson)).toEqual({ status: 'present', lateMinutes: 0 })
     expect(faceAttendanceStatus(13 * 60, lesson)).toEqual({ status: 'present', lateMinutes: 0 })
     expect(faceAttendanceStatus(14 * 60, lesson)).toEqual({ status: 'present', lateMinutes: 0 })
     expect(faceAttendanceStatus(14 * 60 + 12, lesson)).toEqual({ status: 'late', lateMinutes: 12 })
-    expect(faceAttendanceStatus(15 * 60 + 31, lesson)).toBeNull()
+    expect(faceAttendanceStatus(15 * 60 + 31, lesson)).toEqual({ status: 'present', lateMinutes: 0 })
     expect(parseDeviceTime('2026-11-16T14:12:00').toISOString()).toBe('2026-11-16T09:12:00.000Z')
     expect(parseDeviceTime('2026-11-16T14:12:00+0500').toISOString()).toBe('2026-11-16T09:12:00.000Z')
     const late = faceAttendanceNotice({ studentName: 'Ali', groupName: 'A1', status: 'late', lateMinutes: 12, date: lessonDate, checkedInAt: '2026-11-16T09:12:00.000Z' })

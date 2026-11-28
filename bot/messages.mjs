@@ -89,13 +89,13 @@ export function statusText({ student, groups, expected, paid, remaining, month, 
 }
 
 export function attendanceText(rows) {
-  if (!rows.length) return 'Oxirgi 14 kunda davomat yo‘q.'
+  if (!rows.length) return 'So‘nggi 60 kunda davomat yozuvi yo‘q.'
   const lines = rows.map((row) => {
     const status = STATUS[row.status] || row.status
     const group = row.groups?.name || '—'
     return `${formatDateOnly(row.date)} — ${status} (${group})${row.note ? `\n  Izoh: ${row.note}` : ''}`
   })
-  return ['Davomat · 14 kun', '', ...lines].join('\n')
+  return ['Davomat · 60 kun', '', ...lines].join('\n')
 }
 
 export function scheduleText(rows) {

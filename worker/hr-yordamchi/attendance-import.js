@@ -31,7 +31,6 @@ export async function applyHrCheckIn(env, studentId, scannedAt) {
   const outcomes = []
   for (const lesson of lessons) {
     const decision = faceAttendanceStatus(clock.minutes, lesson)
-    if (!decision) continue
     const existing = await env.DB.prepare('SELECT * FROM attendance WHERE student_id = ? AND group_id = ? AND date = ?')
       .bind(studentId, lesson.groupId, clock.date).first()
     const lateMinutes = decision.status === 'late' ? decision.lateMinutes : 0

@@ -73,14 +73,18 @@ function lessonStartIso(date, time) {
   return new Date(`${date}T${time}:00+05:00`).toISOString()
 }
 
-/** Skan vaqti (Toshkent, daqiqa) va dars bo‘yicha holat: oynadan tashqarida bo‘lsa null. */
+/**
+ * Skan vaqti (Toshkent, daqiqa) va shu kundagi dars bo‘yicha holat.
+ * Darsdan oldin yoki keyin kelgan/skanga tushgan ham hisoblanadi (present);
+ * dars boshlanganidan keyin — late.
+ */
 export function faceAttendanceStatus(scanMinutes, lesson) {
   const start = timeToMinutes(lesson?.startTime)
   const end = timeToMinutes(lesson?.endTime)
-  if (start === null || end === null) return null
-  if (scanMinutes < start - EARLY_WINDOW_MINUTES || scanMinutes > end) return null
+  if (start === null || end === null) return { status: 'present', lateMinutes: 0 }
   if (scanMinutes <= start) return { status: 'present', lateMinutes: 0 }
-  return { status: 'late', lateMinutes: scanMinutes - start }
+  if (scanMinutes <= end) return { status: 'late', lateMinutes: Math.max(0, scanMinutes - start) }
+  return { status: 'present', lateMinutes: 0 }
 }
 
 function formatDate(date) {
@@ -552,7 +556,6 @@ export async function applyFaceScan(env, studentId, scannedAt) {
   const outcomes = []
   for (const lesson of lessons) {
     const decision = faceAttendanceStatus(clock.minutes, lesson)
-    if (!decision) continue
     const existing = await env.DB.prepare('SELECT * FROM attendance WHERE student_id = ? AND group_id = ? AND date = ?')
       .bind(studentId, lesson.groupId, clock.date).first()
     const lateMinutes = decision.status === 'late' ? decision.lateMinutes : 0
