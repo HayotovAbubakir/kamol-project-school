@@ -87,6 +87,13 @@ describe('automatic attendance persistence', () => {
     return { DB: { prepare } }
   }
 
+  it('does not record present on a day without scheduled lessons', async () => {
+    const env = createEnv()
+    const saturday = new Date('2026-11-28T15:00:00+05:00')
+    const result = await applyAutoCheckIn(env, studentId, saturday, 'face')
+    expect(result).toBe('no_lesson_day')
+  })
+
   it('stores check-in then checkout on a lesson day', async () => {
     const env = createEnv()
     const checkIn = new Date(`${lessonDate}T13:30:00+05:00`)

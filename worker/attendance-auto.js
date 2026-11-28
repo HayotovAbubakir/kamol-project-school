@@ -125,18 +125,32 @@ export async function applyAutoCheckIn(env, studentId, scannedAt, source) {
       phase: decision.phase,
     }))
   }
-  if (!outcomes.length && primaryGroupId) {
-    outcomes.push(await upsertCheckInRow(env, {
-      studentId,
-      groupId: primaryGroupId,
-      date: clock.date,
-      source,
-      checkedIn,
-      decision: { status: 'present', lateMinutes: 0 },
-      phase: 'no_lesson',
-    }))
+  if (!outcomes.length) {
+    return primaryGroupId ? 'no_lesson_day' : 'no_group'
   }
-  return outcomes.length ? outcomes.join(',') : 'no_group'
+  return outcomes.join(',')
+}
+
+/** Shu guruhda berilgan kunda jadvalda dars bormi (bekor qilingan slotlarsiz). */
+export async function groupHasLessonOnDate(env, groupId, date) {
+  const { lessons } = await lessonsForGroups(env, [groupId], date)
+  return lessons.length > 0
+}
+
+/** Dars kuni bo‘lmagan kunlarga xato tushgan face/hr «keldi» yozuvlarini olib tashlaydi. */
+export async function pruneAttendanceWithoutScheduledLesson(env, limit = 50) {
+  const { results } = await env.DB.prepare(`SELECT id, student_id, group_id, date, source FROM attendance
+    WHERE source IN ('face', 'hr') AND status IN ('present', 'late')
+    ORDER BY date DESC, marked_at DESC LIMIT ?`).bind(limit).all()
+  let removed = 0
+  for (const row of results || []) {
+    const hasLesson = await groupHasLessonOnDate(env, row.group_id, row.date)
+    if (!hasLesson) {
+      await env.DB.prepare('DELETE FROM attendance WHERE id = ? AND source IN (\'face\', \'hr\')').bind(row.id).run()
+      removed += 1
+    }
+  }
+  return removed
 }
 
 /** HR ketish — faqat avval kelgan yozuvni yangilaydi; kelmasdan ketish «kelmadi»ga aylanmaydi. */
@@ -144,9 +158,10 @@ export async function applyAutoCheckOut(env, studentId, scannedAt, source = 'hr'
   const clock = tashkentClock(scannedAt)
   const checkedOut = scannedAt.toISOString()
   const { lessons, primaryGroupId } = await lessonsForStudentDay(env, studentId, clock.date)
-  const targets = lessons.length
-    ? lessons
-    : (primaryGroupId ? [{ groupId: primaryGroupId, startTime: null, endTime: null }] : [])
+  if (!lessons.length) {
+    return primaryGroupId ? 'no_lesson_day' : 'no_group'
+  }
+  const targets = lessons
   const outcomes = []
   for (const lesson of targets) {
     const existing = await env.DB.prepare('SELECT * FROM attendance WHERE student_id = ? AND group_id = ? AND date = ?')
