@@ -581,6 +581,12 @@ function createWorkerBotDb(env, origin) {
       const result = await callWorkerBotApi(env, origin, `/api/bot/profile?telegram_id=${encodeURIComponent(telegramId)}`)
       return result.data
     },
+    async syncTelegramBinding(chatId, telegramId) {
+      await callWorkerBotApi(env, origin, '/api/bot/sync-telegram-binding', {
+        method: 'POST',
+        body: JSON.stringify({ chat_id: Number(chatId), telegram_id: Number(telegramId) }),
+      })
+    },
     async loginWithPassword(username, password, chatId, telegramId) {
       const result = await callWorkerBotApi(env, origin, '/api/bot/login', {
         method: 'POST',
@@ -1547,6 +1553,14 @@ async function authCreate(request, env, actor) {
   return json({ user: { id, username, name, role, teacher_id: teacherId }, session: {} }, 201)
 }
 
+async function loadStudentProfileByStudentId(env, studentId) {
+  return env.DB.prepare(`SELECT p.*, a.password_reset_required, a.session_version
+    FROM students s
+    JOIN profiles p ON p.role = 'student' AND (p.id = s.auth_user_id OR p.student_id = s.id)
+    JOIN accounts a ON a.id = p.id
+    WHERE s.id = ? AND a.is_active = 1`).bind(studentId).first()
+}
+
 async function resolveTelegramProfile(env, telegramId) {
   const direct = await env.DB.prepare(`SELECT DISTINCT p.*, a.password_reset_required, a.session_version
     FROM profiles p
@@ -1558,15 +1572,9 @@ async function resolveTelegramProfile(env, telegramId) {
     LIMIT 2`).bind(telegramId, telegramId, telegramId).all()
   if (direct.results?.length === 1) return direct.results[0]
   if ((direct.results?.length || 0) > 1) return null
-  const viaLink = await env.DB.prepare(`SELECT DISTINCT p.*, a.password_reset_required, a.session_version
-    FROM telegram_links tl
-    JOIN students s ON s.id = tl.student_id
-    JOIN profiles p ON p.role = 'student' AND (p.id = s.auth_user_id OR p.student_id = s.id)
-    JOIN accounts a ON a.id = p.id
-    WHERE tl.chat_id = ? AND a.is_active = 1
-    LIMIT 2`).bind(telegramId).all()
-  if (viaLink.results?.length === 1) return viaLink.results[0]
-  return null
+  const link = await env.DB.prepare('SELECT student_id FROM telegram_links WHERE chat_id = ?').bind(telegramId).first()
+  if (!link?.student_id) return null
+  return loadStudentProfileByStudentId(env, link.student_id)
 }
 
 async function syncTelegramBinding(env, telegramId, profile) {
@@ -3180,6 +3188,25 @@ async function handleBot(request, env, pathname) {
       JOIN accounts a ON a.id = p.id WHERE p.telegram_id = ? AND a.is_active = 1`)
       .bind(telegramId).first()
     return json({ data: profile || null })
+  }
+  if (pathname === '/api/bot/sync-telegram-binding' && request.method === 'POST') {
+    const parsed = z.object({
+      chat_id: z.number().int().positive(),
+      telegram_id: z.number().int().positive(),
+    }).strict().safeParse(await request.json())
+    if (!parsed.success) return fail('Telegram bog‘lanish noto‘g‘ri.', 400)
+    const chatId = parsed.data.chat_id
+    const telegramId = parsed.data.telegram_id
+    const link = await env.DB.prepare('SELECT student_id FROM telegram_links WHERE chat_id = ?').bind(chatId).first()
+    if (!link) return json({ data: { synced: false } })
+    const profile = await loadStudentProfileByStudentId(env, link.student_id)
+    if (!profile) return json({ data: { synced: false } })
+    try {
+      await syncTelegramBinding(env, telegramId, profile)
+      return json({ data: { synced: true, username: profile.username } })
+    } catch {
+      return fail('Telegram bog‘lanishni sinxronlab bo‘lmadi.', 409)
+    }
   }
   if (pathname === '/api/bot/login-step' && request.method === 'POST') {
     const parsed = z.object({

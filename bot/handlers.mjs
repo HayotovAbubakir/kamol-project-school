@@ -81,7 +81,13 @@ async function safeReply(ctx, fn) {
 async function requireStudent(db, chatId, ctx, webAppUrl) {
   const link = await getLinkByChat(db, chatId)
   const student = link?.students
-  if (student) return student
+  if (student) {
+    const telegramId = Number(ctx.from?.id)
+    if (telegramId && typeof db.syncTelegramBinding === 'function') {
+      await db.syncTelegramBinding(chatId, telegramId).catch(() => {})
+    }
+    return student
+  }
   const profile = await db.getProfileByTelegram(Number(ctx.from?.id))
   if (profile && profile.role !== 'student') {
     await ctx.reply(`${profile.name}, bu buyruq ota-ona yoki o‘quvchi uchun. Mini Appni oching.`, {
@@ -326,6 +332,10 @@ export function registerHandlers(bot, db, webAppUrl, token) {
       }
       const link = await getLinkByChat(db, chatId)
       if (link?.students) {
+        const telegramId = Number(ctx.from?.id)
+        if (telegramId && typeof db.syncTelegramBinding === 'function') {
+          await db.syncTelegramBinding(chatId, telegramId).catch(() => {})
+        }
         await ctx.reply(alreadyLinked(link.students), { reply_markup: mainKeyboard(webAppUrl) })
         return
       }

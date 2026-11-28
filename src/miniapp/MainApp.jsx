@@ -602,10 +602,22 @@ export default function MainApp() {
     let active = true
     async function authenticate() {
       try {
-        const { data } = await auth.getSession()
-        const result = data.session?.user
-          ? { data: { user: data.session.user }, error: null }
-          : await auth.signInWithTelegram()
+        const initData = typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : ''
+        let result
+        if (initData) {
+          result = await auth.signInWithTelegram()
+          if (result.error?.code === 'TELEGRAM_NOT_LINKED' || result.error?.code === 'TELEGRAM_SESSION_EXPIRED') {
+            const session = await auth.getSession()
+            if (session.data.session?.user?.role && session.data.session?.auth_method === 'telegram') {
+              result = { data: { user: session.data.session.user }, error: null }
+            }
+          }
+        } else {
+          const { data } = await auth.getSession()
+          result = data.session?.user
+            ? { data: { user: data.session.user }, error: null }
+            : await auth.signInWithTelegram()
+        }
         if (result.error) {
           if (active) {
             const code = result.error?.code
