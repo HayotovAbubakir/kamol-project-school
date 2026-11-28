@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { getEffectiveLesson, timeToMinutes } from '../shared/schedule.js'
+import { tashkentClock } from '../shared/tashkent-clock.js'
 import { canAccessEndpoint } from '../shared/role-permissions.js'
+import { applyAutoCheckIn, faceAttendanceStatus } from './attendance-auto.js'
 import { enqueueHrStudentJob, hrIntegrationEnabled } from './hr-yordamchi/index.js'
+
+export { tashkentClock, faceAttendanceStatus }
 
 export const FACE_ANGLES = Object.freeze(['front', 'left', 'right'])
 export const FACE_VERIFY_MAJOR = 5
@@ -9,7 +13,6 @@ export const FACE_VERIFY_MINOR = 75
 export const EARLY_WINDOW_MINUTES = 60
 export const ABSENT_GRACE_MINUTES = 5
 const PHOTO_URL_TTL_MS = 60 * 60 * 1000
-const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000
 const encoder = new TextEncoder()
 
 function json(data, status = 200) {
@@ -60,31 +63,8 @@ export function parseDeviceTime(value) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-export function tashkentClock(date) {
-  const shifted = new Date(date.getTime() + TASHKENT_OFFSET_MS)
-  return {
-    date: shifted.toISOString().slice(0, 10),
-    minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
-    time: shifted.toISOString().slice(11, 16),
-  }
-}
-
 function lessonStartIso(date, time) {
   return new Date(`${date}T${time}:00+05:00`).toISOString()
-}
-
-/**
- * Skan vaqti (Toshkent, daqiqa) va shu kundagi dars bo‘yicha holat.
- * Darsdan oldin yoki keyin kelgan/skanga tushgan ham hisoblanadi (present);
- * dars boshlanganidan keyin — late.
- */
-export function faceAttendanceStatus(scanMinutes, lesson) {
-  const start = timeToMinutes(lesson?.startTime)
-  const end = timeToMinutes(lesson?.endTime)
-  if (start === null || end === null) return { status: 'present', lateMinutes: 0 }
-  if (scanMinutes <= start) return { status: 'present', lateMinutes: 0 }
-  if (scanMinutes <= end) return { status: 'late', lateMinutes: Math.max(0, scanMinutes - start) }
-  return { status: 'present', lateMinutes: 0 }
 }
 
 function formatDate(date) {
@@ -548,62 +528,7 @@ async function readEventPayloads(request) {
 
 /** Bitta tasdiqlangan yuz skanini o‘quvchining shu kundagi darslariga qo‘llaydi. */
 export async function applyFaceScan(env, studentId, scannedAt) {
-  const clock = tashkentClock(scannedAt)
-  const { results: memberships } = await env.DB.prepare('SELECT group_id FROM group_students WHERE student_id = ?')
-    .bind(studentId).all()
-  const lessons = await lessonsForGroups(env, (memberships || []).map((row) => row.group_id), clock.date)
-  const checkedIn = scannedAt.toISOString()
-  const outcomes = []
-  for (const lesson of lessons) {
-    const decision = faceAttendanceStatus(clock.minutes, lesson)
-    const existing = await env.DB.prepare('SELECT * FROM attendance WHERE student_id = ? AND group_id = ? AND date = ?')
-      .bind(studentId, lesson.groupId, clock.date).first()
-    const lateMinutes = decision.status === 'late' ? decision.lateMinutes : 0
-    if (!existing) {
-      await env.DB.prepare(`INSERT INTO attendance (id, student_id, group_id, date, status, note, source, checked_in_at, late_minutes, marked_at)
-        VALUES (?, ?, ?, ?, ?, '', 'face', ?, ?, ?)`)
-        .bind(crypto.randomUUID(), studentId, lesson.groupId, clock.date, decision.status, checkedIn, lateMinutes, new Date().toISOString()).run()
-      outcomes.push(`${lesson.groupId}:${decision.status}`)
-      continue
-    }
-    // Avvalgi (erta) skan saqlanadi; o‘qituvchi tasdiqlab o‘zgartirgan yozuvga tegilmaydi.
-    if (existing.checked_in_at && existing.checked_in_at <= checkedIn) {
-      outcomes.push(`${lesson.groupId}:kept`)
-      continue
-    }
-    if (existing.source === 'manual' && existing.checked_in_at) {
-      outcomes.push(`${lesson.groupId}:manual-override`)
-      continue
-    }
-    await env.DB.prepare(`UPDATE attendance SET status = ?, source = 'face', checked_in_at = ?, late_minutes = ?,
-      marked_by = NULL, marked_at = ? WHERE id = ?`)
-      .bind(decision.status, checkedIn, lateMinutes, new Date().toISOString(), existing.id).run()
-    outcomes.push(`${lesson.groupId}:${decision.status}`)
-  }
-  if (!outcomes.length) {
-    const groupIds = [...new Set((memberships || []).map((row) => row.group_id).filter(Boolean))]
-    const groupId = groupIds[0]
-    if (groupId) {
-      const existing = await env.DB.prepare('SELECT * FROM attendance WHERE student_id = ? AND group_id = ? AND date = ?')
-        .bind(studentId, groupId, clock.date).first()
-      if (!existing) {
-        await env.DB.prepare(`INSERT INTO attendance (id, student_id, group_id, date, status, note, source, checked_in_at, late_minutes, marked_at)
-          VALUES (?, ?, ?, ?, 'present', '', 'face', ?, 0, ?)`)
-          .bind(crypto.randomUUID(), studentId, groupId, clock.date, checkedIn, new Date().toISOString()).run()
-        outcomes.push(`${groupId}:present`)
-      } else if (existing.source === 'manual' && existing.checked_in_at) {
-        outcomes.push(`${groupId}:manual-override`)
-      } else if (!existing.checked_in_at || existing.checked_in_at > checkedIn) {
-        await env.DB.prepare(`UPDATE attendance SET status = 'present', source = 'face', checked_in_at = ?, late_minutes = 0,
-          marked_by = NULL, marked_at = ? WHERE id = ?`)
-          .bind(checkedIn, new Date().toISOString(), existing.id).run()
-        outcomes.push(`${groupId}:present`)
-      } else {
-        outcomes.push(`${groupId}:kept`)
-      }
-    }
-  }
-  return outcomes.length ? outcomes.join(',') : 'no_group'
+  return applyAutoCheckIn(env, studentId, scannedAt, 'face')
 }
 
 async function ingestEvents(env, device, payloads) {

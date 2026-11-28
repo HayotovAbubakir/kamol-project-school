@@ -1,5 +1,5 @@
 import { hrLogin, hrFetchAuth } from './client.js'
-import { applyHrCheckIn } from './attendance-import.js'
+import { applyHrCheckIn, applyHrCheckOut } from './attendance-import.js'
 
 const PAGE_LIMIT = 50
 const OVERLAP_MS = 2 * 60 * 1000
@@ -87,9 +87,9 @@ async function processIngestRow(env, attendanceId) {
   const row = await env.DB.prepare('SELECT * FROM hr_attendance_ingest WHERE attendance_id = ? AND processed_at IS NULL')
     .bind(attendanceId).first()
   if (!row) return false
-  if (row.attendance_type !== 'checkIn') {
+  if (row.attendance_type !== 'checkIn' && row.attendance_type !== 'checkOut') {
     await env.DB.prepare(`UPDATE hr_attendance_ingest SET processed_at = ?, result = ? WHERE attendance_id = ?`)
-      .bind(new Date().toISOString(), 'skipped_checkOut', attendanceId).run()
+      .bind(new Date().toISOString(), 'skipped_type', attendanceId).run()
     return false
   }
   if (!row.employee_id) {
@@ -110,7 +110,9 @@ async function processIngestRow(env, attendanceId) {
     return false
   }
   try {
-    const outcome = await applyHrCheckIn(env, student.id, scannedAt)
+    const outcome = row.attendance_type === 'checkOut'
+      ? await applyHrCheckOut(env, student.id, scannedAt)
+      : await applyHrCheckIn(env, student.id, scannedAt)
     await env.DB.prepare(`UPDATE hr_attendance_ingest SET processed_at = ?, result = ? WHERE attendance_id = ?`)
       .bind(new Date().toISOString(), outcome, attendanceId).run()
     return true

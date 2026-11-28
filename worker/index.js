@@ -45,7 +45,7 @@ const COLUMNS = {
   payments: ['id', 'student_id', 'student_name', 'amount', 'month', 'year', 'paid_at', 'method', 'note', 'voided_at', 'voided_by', 'void_reason', 'updated_at', 'updated_by', 'created_at'],
   salary_payments: ['id', 'teacher_id', 'amount', 'paid_at', 'created_at'],
   expenses: ['id', 'title', 'amount', 'category', 'date', 'recorded_by', 'created_at'],
-  attendance: ['id', 'student_id', 'group_id', 'date', 'status', 'note', 'marked_by', 'marked_at', 'source', 'checked_in_at', 'late_minutes'],
+  attendance: ['id', 'student_id', 'group_id', 'date', 'status', 'note', 'marked_by', 'marked_at', 'source', 'checked_in_at', 'checked_out_at', 'late_minutes'],
   staff_codes: ['id', 'code', 'role', 'user_id', 'created_by', 'is_active', 'created_at'],
   homework: ['id', 'group_id', 'teacher_id', 'title', 'description', 'due_at', 'deadline', 'file_url', 'created_at', 'updated_at'],
   homework_submissions: ['id', 'homework_id', 'student_id', 'attempt_number', 'file_url', 'text_answer', 'content_text', 'video_note_url', 'voice_url', 'status', 'state', 'student_result', 'student_reason', 'teacher_result', 'feedback', 'review_note', 'submitted_at', 'reviewed_by', 'reviewed_at', 'expires_at', 'created_at'],
@@ -532,6 +532,7 @@ function createWorkerBotDb(env, origin) {
     eq(column, value) { return this.addFilter('eq', column, value) }
     neq(column, value) { return this.addFilter('neq', column, value) }
     gte(column, value) { return this.addFilter('gte', column, value) }
+    lte(column, value) { return this.addFilter('lte', column, value) }
     in(column, value) { return this.addFilter('in', column, value) }
     order(column, options = {}) { this.body.order = { column, ascending: options.ascending !== false }; return this }
     limit(count) { this.body.limit = count; return this }
