@@ -68,7 +68,7 @@ import { loadStudentMiniAppOverview } from './api.js'
 import { buildFaceLabels } from '../components/face/faceLabels.js'
 import { faceApi, isFaceLockedError } from '../lib/faceApi.js'
 import { MINI_LANGUAGES, getMiniLanguage, setMiniLanguage, t } from './i18n.js'
-import { debtorsFor, displayIsoDate, formatDate, money, monthName, paymentMethodLabel, weekdayShort } from './format.js'
+import { debtorsFor, displayIsoDate, formatDate, isoWeekday, money, monthName, paymentMethodLabel, weekdayLong, weekdayShort } from './format.js'
 import { formatTimeOfDay } from '../lib/utils.js'
 
 const roleLabels = {
@@ -98,7 +98,7 @@ const roleNavItems = {
   student: [
     { id: 'dashboard', label: 'Bosh sahifa', icon: Home },
     { id: 'homework', label: 'Vazifalar', icon: ClipboardCheck },
-    { id: 'attendance', label: 'Davomat', icon: CalendarCheck },
+    { id: 'attendance', label: 'Jadval', icon: CalendarDays },
     { id: 'questions', label: 'Savol', icon: MessageCircle },
     { id: 'profile', label: 'Profil', icon: UserRound },
   ],
@@ -1718,7 +1718,7 @@ export default function MainApp() {
               </button>
             )}
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-extrabold">{pageTitles[page] ? t(pageTitles[page]) : 'Kamol School'}</h1>
+              <h1 className="truncate text-lg font-extrabold">{t(student && page === 'attendance' ? 'Jadval' : (pageTitles[page] || 'Kamol School'))}</h1>
               <p className="truncate text-xs text-[var(--mini-muted)]">{t(roleLabels[role] || role)} · {user.name}</p>
             </div>
           </div>
@@ -1764,7 +1764,7 @@ export default function MainApp() {
                 <StatTile
                   label={t('Keyingi dars')}
                   value={nextLesson ? nextLesson.groupName : '—'}
-                  sub={nextLesson ? `${nextLesson.date === scheduleToday ? t('Bugun') : displayIsoDate(nextLesson.date)} · ${nextLesson.startTime || ''}${nextLesson.status === 'changed' ? ` · ${t('O‘zgartirildi')}` : ''}` : t('Jadval bo‘sh')}
+                  sub={nextLesson ? `${nextLesson.date === scheduleToday ? t('Bugun') : weekdayLong(isoWeekday(nextLesson.date))} · ${displayIsoDate(nextLesson.date)} · ${nextLesson.startTime || ''}${nextLesson.endTime ? `–${nextLesson.endTime}` : ''}${nextLesson.status === 'changed' ? ` · ${t('O‘zgartirildi')}` : ''}` : t('Jadval bo‘sh')}
                   onClick={() => navTo('attendance')}
                 />
                 <TodayAttendancePanel
@@ -2303,6 +2303,7 @@ export default function MainApp() {
             entries={scheduleEntries}
             teachers={teachers}
             showTeacher={privileged}
+            today={scheduleToday}
             onChangeGroup={(groupId) => {
               const group = groups.find((item) => item.id === groupId)
               if (group) setScheduleChangeGroup(group)
@@ -2312,6 +2313,9 @@ export default function MainApp() {
 
         {page === 'attendance' && (
           <section className="mt-5 grid gap-3">
+            {student && (
+              <WeekScheduleScreen entries={scheduleEntries} today={scheduleToday} className="" />
+            )}
             <TodayAttendancePanel
               today={scheduleToday}
               lessons={todayLessons}
@@ -2323,24 +2327,6 @@ export default function MainApp() {
               <ActionButton className="mini-secondary w-full" onClick={() => navTo('absent')}>
                 {t('Bugun kelmaganlar')}
               </ActionButton>
-            )}
-            {student && (
-              <Panel className="mt-1">
-                <h2 className="font-bold">{t('Haftalik dars jadvali')}</h2>
-                <div className="mt-3 grid gap-2">
-                  {scheduleEntries.map((lesson) => (
-                    <div key={`${lesson.groupId}-${lesson.slotId}-${lesson.date}`} className="rounded-2xl bg-[var(--mini-bg)] p-3">
-                      <p className="font-semibold">{displayIsoDate(lesson.date)} · {lesson.groupName}</p>
-                      <p className="mt-1 text-sm text-[var(--mini-muted)]">
-                        {lesson.status === 'cancelled' ? t('Dars bekor qilingan')
-                          : lesson.status === 'rescheduled' ? t('Dars {v0} sanasiga ko‘chirilgan', { v0: displayIsoDate(lesson.newDate) })
-                            : `${lesson.startTime || t('Vaqt yo‘q')}${lesson.endTime ? `–${lesson.endTime}` : ''}${lesson.status === 'changed' ? t(' · O‘zgartirilgan') : ''}`}
-                      </p>
-                    </div>
-                  ))}
-                  {!scheduleEntries.length && <p className="text-sm text-[var(--mini-muted)]">{t('Sizga dars jadvali biriktirilmagan.')}</p>}
-                </div>
-              </Panel>
             )}
             {canMarkAttendance && (
               <Panel className="mt-4">

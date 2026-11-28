@@ -169,8 +169,21 @@ describe('Telegram bot message texts', () => {
     expect(text).not.toContain('Guruhlar bo‘yicha')
   })
 
+  it('summarizes the repeating week before listing dates', () => {
+    const text = scheduleText([
+      { date: '2026-11-30', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
+      { date: '2026-12-02', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
+      { date: '2026-12-07', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
+    ])
+    expect(text).toContain('Haftalik dars (har hafta takrorlanadi)')
+    expect(text).toContain('Dushanba · 15:00–16:30 · Starter01')
+    expect(text).toContain('Chorshanba · 15:00–16:30 · Starter01')
+    expect(text.match(/Dushanba · 15:00/g)).toHaveLength(1)
+  })
+
   it('shows a moved lesson on its original day', () => {
     const text = scheduleText([{ date: '2026-03-02', startTime: '10:00', endTime: '11:30', groupName: 'IELTS', status: 'rescheduled', newDate: '2026-03-04' }])
     expect(text).toContain('KO‘CHIRILDI → 04.03.2026')
+    expect(text).toContain('Yaqin darslar')
   })
 })

@@ -125,21 +125,39 @@ export function campusVisitsMonthText(rows, year, month) {
   return [`Tashriflar · ${title}`, 'Dars bo‘lmagan kunlardagi kelish-ketish.', '', ...lines].join('\n')
 }
 
+function lessonWeekday(date) {
+  const weekdays = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba']
+  const parsedDate = new Date(`${date}T12:00:00Z`)
+  return Number.isNaN(parsedDate.getTime()) ? '' : weekdays[parsedDate.getUTCDay()]
+}
+
 export function scheduleText(rows) {
   if (!rows.length) return 'Yaqin 14 kunda dars yo‘q.'
-  const weekdays = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba']
+  const pattern = []
+  const seen = new Set()
+  for (const lesson of rows) {
+    if (['cancelled', 'rescheduled'].includes(lesson.status)) continue
+    const weekday = lessonWeekday(lesson.date)
+    const key = `${weekday}|${lesson.startTime || ''}|${lesson.endTime || ''}|${lesson.groupName || ''}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    pattern.push(`• ${weekday} · ${lesson.startTime || '—'}–${lesson.endTime || '—'} · ${lesson.groupName || '—'}`)
+  }
   const lines = rows.map((lesson) => {
     const date = lesson.date || ''
-    const parsedDate = new Date(`${date}T12:00:00Z`)
-    const weekday = Number.isNaN(parsedDate.getTime()) ? '' : weekdays[parsedDate.getUTCDay()]
+    const weekday = lessonWeekday(date)
     const status = lesson.status === 'cancelled'
       ? ' · BEKOR QILINGAN'
       : lesson.status === 'rescheduled'
         ? ` · KO‘CHIRILDI${lesson.newDate ? ` → ${formatDateOnly(lesson.newDate)}` : ''}`
         : lesson.status === 'changed' ? ' · O‘ZGARTIRILGAN' : ''
-    return `• ${formatDateOnly(date)} (${weekday}) · ${lesson.startTime || '—'}–${lesson.endTime || '—'} · ${lesson.groupName}${status}${lesson.reason ? `\n  Sabab: ${lesson.reason}` : ''}`
+    return `• ${weekday} ${formatDateOnly(date)} · ${lesson.startTime || '—'}–${lesson.endTime || '—'} · ${lesson.groupName}${status}${lesson.reason ? `\n  Sabab: ${lesson.reason}` : ''}`
   })
-  return ['Jadval · 14 kun', '', ...lines].join('\n')
+  return [
+    ...(pattern.length ? ['Haftalik dars (har hafta takrorlanadi)', ...pattern, ''] : []),
+    'Yaqin darslar',
+    ...lines,
+  ].join('\n')
 }
 
 /** To‘lov yozuvida guruh saqlanmaydi — faqat qaysi oy uchun va qanday to‘langani ko‘rsatiladi. */
