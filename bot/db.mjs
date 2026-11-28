@@ -26,6 +26,7 @@ class BotQuery {
   eq(column, value) { return this.addFilter('eq', column, value) }
   neq(column, value) { return this.addFilter('neq', column, value) }
   gte(column, value) { return this.addFilter('gte', column, value) }
+  lte(column, value) { return this.addFilter('lte', column, value) }
   in(column, value) { return this.addFilter('in', column, value) }
   order(column, options = {}) { this.body.order = { column, ascending: options.ascending !== false }; return this }
   limit(count) { this.body.limit = count; return this }
@@ -117,7 +118,7 @@ export async function getLinkByChat(db, chatId) {
   if (!link) return null
   const { data: student, error: studentError } = await db
     .from('students')
-    .select('id, name, phone, parent_phone, public_code, monthly_fee')
+    .select('id, name, phone, parent_phone, public_code, monthly_fee, joined_at')
     .eq('id', link.student_id)
     .maybeSingle()
   if (studentError) throw studentError
@@ -176,13 +177,17 @@ export async function getPaymentsForStudent(db, studentId, limit = 8) {
   return (data || []).filter((row) => !row.voided_at).slice(0, limit)
 }
 
-export async function getAttendanceForStudent(db, studentId, days = 60) {
-  const today = new Date(`${tashkentDateISO()}T12:00:00Z`)
-  today.setUTCDate(today.getUTCDate() - days)
+export async function getAttendanceForStudentMonth(db, studentId, year, month) {
+  const start = `${year}-${String(month).padStart(2, '0')}-01`
+  const endAnchor = new Date(`${start}T12:00:00Z`)
+  endAnchor.setUTCMonth(endAnchor.getUTCMonth() + 1)
+  endAnchor.setUTCDate(0)
+  const end = endAnchor.toISOString().slice(0, 10)
   const { data, error } = await db.from('attendance')
     .select('date, status, note, group_id, groups(name)')
     .eq('student_id', studentId)
-    .gte('date', today.toISOString().slice(0, 10))
+    .gte('date', start)
+    .lte('date', end)
     .order('date', { ascending: false })
   if (error) throw error
   return data || []

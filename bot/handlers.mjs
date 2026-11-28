@@ -1,5 +1,5 @@
 import {
-  getAttendanceForStudent,
+  getAttendanceForStudentMonth,
   getLinkByChat,
   getMonthPaid,
   getPaymentsForStudent,
@@ -7,12 +7,19 @@ import {
   tashkentMonthYear,
   unlinkChat,
 } from './db.mjs'
+import {
+  attendanceYears,
+  buildMonthKeyboard,
+  buildYearKeyboard,
+  parseDavomatMonthCallback,
+  parseDavomatYearCallback,
+} from './davomat.mjs'
 import { BTN, LEGACY_BTN, keyboardForRole, mainKeyboard, removeKeyboard, staffKeyboard } from './keyboard.mjs'
 
 const LEGACY_BTN_UNLINK = LEGACY_BTN.unlink
 import {
   alreadyLinked,
-  attendanceText,
+  attendanceMonthText,
   linkedOk,
   menuText,
   needLink,
@@ -216,9 +223,29 @@ async function replyHolat(ctx, db, student, webAppUrl) {
   )
 }
 
-async function replyDavomat(ctx, db, student, webAppUrl) {
-  const rows = await getAttendanceForStudent(db, student.id, 60)
-  await ctx.reply(attendanceText(rows), { reply_markup: mainKeyboard(webAppUrl) })
+async function promptDavomatPicker(ctx, db, student, webAppUrl) {
+  const joinedAt = student.joined_at || student.joinedAt || ''
+  const years = attendanceYears(joinedAt)
+  if (years.length > 1) {
+    await ctx.reply('Qaysi yil bo‘yicha davomatni ko‘rasiz?', {
+      reply_markup: buildYearKeyboard(years),
+    })
+    return
+  }
+  const [year] = years
+  await ctx.reply(`Qaysi oy? (${year}-yil)`, {
+    reply_markup: buildMonthKeyboard(year, joinedAt, { showBack: false }),
+  })
+}
+
+async function sendDavomatMonth(ctx, db, student, webAppUrl, year, month) {
+  const rows = await getAttendanceForStudentMonth(db, student.id, year, month)
+  const chunks = splitTelegramText(attendanceMonthText(rows, year, month))
+  for (const [index, chunk] of chunks.entries()) {
+    await ctx.reply(chunk, index === chunks.length - 1
+      ? { reply_markup: mainKeyboard(webAppUrl) }
+      : undefined)
+  }
 }
 
 async function replyJadval(ctx, db, student, webAppUrl) {
@@ -401,6 +428,38 @@ export function registerHandlers(bot, db, webAppUrl, token) {
     })
   })
 
+  bot.callbackQuery(/^davomat:(y:\d{4}|m:\d{4}-\d{2}|back)$/, async (ctx) => {
+    await safeReply(ctx, async () => {
+      const student = await requireStudent(db, ctx.chat.id, ctx, webAppUrl)
+      if (!student) return
+      const data = ctx.callbackQuery?.data || ''
+      const joinedAt = student.joined_at || student.joinedAt || ''
+      if (data === 'davomat:back') {
+        const years = attendanceYears(joinedAt)
+        await ctx.answerCallbackQuery()
+        await ctx.editMessageText('Qaysi yil bo‘yicha davomatni ko‘rasiz?', {
+          reply_markup: buildYearKeyboard(years),
+        })
+        return
+      }
+      const year = parseDavomatYearCallback(data)
+      if (year) {
+        await ctx.answerCallbackQuery({ text: `${year}-yil` })
+        await ctx.editMessageText(`Qaysi oy? (${year}-yil)`, {
+          reply_markup: buildMonthKeyboard(year, joinedAt, { showBack: attendanceYears(joinedAt).length > 1 }),
+        })
+        return
+      }
+      const monthPick = parseDavomatMonthCallback(data)
+      if (!monthPick) {
+        await ctx.answerCallbackQuery({ text: 'Noto‘g‘ri tanlov.' })
+        return
+      }
+      await ctx.answerCallbackQuery()
+      await sendDavomatMonth(ctx, db, student, webAppUrl, monthPick.year, monthPick.month)
+    })
+  })
+
   bot.callbackQuery(/^submit-homework:([0-9a-f-]{36})$/, async (ctx) => {
     await safeReply(ctx, async () => {
       await db.confirmHomework(ctx.chat.id, ctx.match[1])
@@ -444,7 +503,7 @@ export function registerHandlers(bot, db, webAppUrl, token) {
     await safeReply(ctx, async () => {
       const student = await requireStudent(db, ctx.chat.id, ctx, webAppUrl)
       if (!student) return
-      await replyDavomat(ctx, db, student, webAppUrl)
+      await promptDavomatPicker(ctx, db, student, webAppUrl)
     })
   })
 
@@ -566,7 +625,7 @@ export function registerHandlers(bot, db, webAppUrl, token) {
           return
         }
         if (text === BTN.davomat) {
-          await replyDavomat(ctx, db, student, webAppUrl)
+          await promptDavomatPicker(ctx, db, student, webAppUrl)
           return
         }
         if (text === BTN.tolov || text === LEGACY_BTN.tolov) {

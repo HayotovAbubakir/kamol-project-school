@@ -9,7 +9,7 @@ const dbMocks = vi.hoisted(() => ({
 
 vi.mock('../bot/db.mjs', () => ({
   findStudentByCode: vi.fn(),
-  getAttendanceForStudent: vi.fn(),
+  getAttendanceForStudentMonth: vi.fn(),
   getLinkByChat: dbMocks.getLinkByChat,
   getMonthPaid: vi.fn(),
   getPaymentsForStudent: vi.fn(),

@@ -32,6 +32,13 @@ import FacePhotosPanel from '../../components/face/FacePhotosPanel.jsx'
 import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { faceApi } from '../../lib/faceApi.js'
+import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
+
+const ATTENDANCE_STATUS = {
+  present: 'admin.status.present',
+  late: 'admin.status.late',
+  absent: 'admin.status.absent',
+}
 
 const emptyForm = () => ({
   firstName: '',
@@ -75,6 +82,8 @@ export default function AdminStudents() {
   const faceLabels = useSiteFaceLabels()
   const [faceShots, setFaceShots] = useState({})
   const [faceCaptureKey, setFaceCaptureKey] = useState(0)
+  const [attendanceYear, setAttendanceYear] = useState(year)
+  const [attendanceMonth, setAttendanceMonth] = useState(month)
 
   const paidCount = useMemo(
     () => data.students.filter((s) => {
@@ -437,6 +446,15 @@ export default function AdminStudents() {
     const payments = data.payments
       .filter((payment) => payment.studentId === selected.id)
       .sort((left, right) => String(right.paidAt).localeCompare(String(left.paidAt)))
+    const attendancePrefix = `${attendanceYear}-${String(attendanceMonth).padStart(2, '0')}`
+    const monthAttendance = data.attendance
+      .filter((row) => row.studentId === selected.id && String(row.date).startsWith(attendancePrefix))
+      .sort((left, right) => String(right.date).localeCompare(String(left.date)))
+    const joinYear = Number(String(selected.joinedAt || '').slice(0, 4)) || year
+    const attendanceYearOptions = []
+    for (let item = year; item >= joinYear && attendanceYearOptions.length < 12; item -= 1) {
+      attendanceYearOptions.push(item)
+    }
 
     return (
       <div className="student-card">
@@ -597,6 +615,47 @@ export default function AdminStudents() {
           ) : <p className="student-card-empty">{tr('To‘lov tarixi yo‘q.')}</p>}
         </section>
 
+        <section className="student-card-section" aria-label={tr('Davomat')}>
+          <h3>{tr('Davomat')}</h3>
+          <div className="form-grid-2 student-card-attendance-filters">
+            <div className="field">
+              <label htmlFor="student-attendance-year">{tr('Yil')}</label>
+              <select id="student-attendance-year" className="input" value={attendanceYear} onChange={(event) => setAttendanceYear(Number(event.target.value))}>
+                {attendanceYearOptions.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="student-attendance-month">{tr('Oy')}</label>
+              <select id="student-attendance-month" className="input" value={attendanceMonth} onChange={(event) => setAttendanceMonth(Number(event.target.value))}>
+                {Array.from({ length: 12 }, (_, index) => index + 1).map((item) => (
+                  <option key={item} value={item}>{String(item).padStart(2, '0')}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {monthAttendance.length ? (
+            <ul className="student-payments">
+              {monthAttendance.map((record) => {
+                const group = data.groups.find((g) => g.id === record.groupId)
+                const tone = record.status === 'present' ? 'success' : record.status === 'late' ? 'warning' : 'danger'
+                return (
+                  <li key={record.id}>
+                    <div className="student-payment-main">
+                      <strong>{formatDate(record.date)}</strong>
+                      <span>{group?.name || '—'}</span>
+                    </div>
+                    <StatusBadge tone={tone}>
+                      {ATTENDANCE_STATUS[record.status] ? t(ATTENDANCE_STATUS[record.status]) : record.status}
+                    </StatusBadge>
+                    {FACE_ID_ENABLED ? <AttendanceSourceTag record={record} labels={faceLabels} /> : null}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p className="student-card-empty">{tr('Bu oyda davomat yo‘q.')}</p>}
+          <p className="student-card-hint">{tr('Kunlik ro‘yxat: Davomat bo‘limi (bitta sana).')}</p>
+        </section>
+
         <section className="student-card-section student-groups-block" aria-label={t('admin.label.groups')}>
           <h3>{t('admin.label.groups')}</h3>
           {groups.length === 0 ? (
@@ -748,7 +807,7 @@ export default function AdminStudents() {
               </div>
               <div className="field">
                 <label>{t('admin.label.patronymic')}</label>
-                <input className="input" value={form.patronymic} onChange={(e) => setForm((current) => ({ ...current, patronymic: e.target.value }))} required minLength={2} placeholder="Masalan: Zikrulloh o‘g‘li" />
+                <input className="input" value={form.patronymic} onChange={(e) => setForm((current) => ({ ...current, patronymic: e.target.value }))} required minLength={2}  />
               </div>
               <div className="field">
                 <label>Mini App login</label>

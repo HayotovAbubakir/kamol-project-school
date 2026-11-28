@@ -7,6 +7,7 @@ import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { faceApi } from '../../lib/faceApi.js'
 import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
+import { translate as tr } from '../../i18n/runtime'
 
 const STATUS_KEYS = {
   present: 'admin.status.present',
@@ -40,6 +41,7 @@ export default function AdminAttendance() {
   return (
     <>
       <PageHeader title={t('admin.attendance.title')} />
+      <p className="page-toolbar-note">{tr('Har bir kun uchun umumiy ro‘yxat. Bitta o‘quvchi tarixi — O‘quvchilar bo‘limida kartada.')}</p>
       <div className="page-toolbar">
         <div className="field page-toolbar-field">
           <label htmlFor="attendance-date">{t('common.date')}</label>

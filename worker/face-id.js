@@ -580,7 +580,30 @@ export async function applyFaceScan(env, studentId, scannedAt) {
       .bind(decision.status, checkedIn, lateMinutes, new Date().toISOString(), existing.id).run()
     outcomes.push(`${lesson.groupId}:${decision.status}`)
   }
-  return outcomes.length ? outcomes.join(',') : 'no_lesson'
+  if (!outcomes.length) {
+    const groupIds = [...new Set((memberships || []).map((row) => row.group_id).filter(Boolean))]
+    const groupId = groupIds[0]
+    if (groupId) {
+      const existing = await env.DB.prepare('SELECT * FROM attendance WHERE student_id = ? AND group_id = ? AND date = ?')
+        .bind(studentId, groupId, clock.date).first()
+      if (!existing) {
+        await env.DB.prepare(`INSERT INTO attendance (id, student_id, group_id, date, status, note, source, checked_in_at, late_minutes, marked_at)
+          VALUES (?, ?, ?, ?, 'present', '', 'face', ?, 0, ?)`)
+          .bind(crypto.randomUUID(), studentId, groupId, clock.date, checkedIn, new Date().toISOString()).run()
+        outcomes.push(`${groupId}:present`)
+      } else if (existing.source === 'manual' && existing.checked_in_at) {
+        outcomes.push(`${groupId}:manual-override`)
+      } else if (!existing.checked_in_at || existing.checked_in_at > checkedIn) {
+        await env.DB.prepare(`UPDATE attendance SET status = 'present', source = 'face', checked_in_at = ?, late_minutes = 0,
+          marked_by = NULL, marked_at = ? WHERE id = ?`)
+          .bind(checkedIn, new Date().toISOString(), existing.id).run()
+        outcomes.push(`${groupId}:present`)
+      } else {
+        outcomes.push(`${groupId}:kept`)
+      }
+    }
+  }
+  return outcomes.length ? outcomes.join(',') : 'no_group'
 }
 
 async function ingestEvents(env, device, payloads) {

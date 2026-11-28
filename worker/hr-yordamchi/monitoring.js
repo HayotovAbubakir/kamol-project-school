@@ -64,8 +64,23 @@ export async function runHrMonitoringPoll(env) {
     page += 1
   } while (page <= totalPage && page <= 20)
 
+  const reprocessed = await reprocessStaleNoLessonRows(env)
   await setCursor(env, now.toISOString())
-  return { ingested, applied, pages: Math.min(page - 1, totalPage) }
+  return { ingested, applied, pages: Math.min(page - 1, totalPage), reprocessed }
+}
+
+/** Yangi davomat qoidalari chiqgach, avval `no_lesson` deb yopilgan ingest qatorlarini qayta urinadi. */
+async function reprocessStaleNoLessonRows(env, limit = 30) {
+  const { results } = await env.DB.prepare(`SELECT attendance_id FROM hr_attendance_ingest
+    WHERE result = 'no_lesson' AND attendance_type = 'checkIn'
+    ORDER BY attendance_time DESC LIMIT ?`).bind(limit).all()
+  let applied = 0
+  for (const row of results || []) {
+    await env.DB.prepare(`UPDATE hr_attendance_ingest SET processed_at = NULL, result = '' WHERE attendance_id = ?`)
+      .bind(row.attendance_id).run()
+    if (await processIngestRow(env, row.attendance_id)) applied += 1
+  }
+  return applied
 }
 
 async function processIngestRow(env, attendanceId) {

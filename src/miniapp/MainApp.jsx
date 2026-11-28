@@ -608,8 +608,9 @@ export default function MainApp() {
           result = await auth.signInWithTelegram()
           if (result.error?.code === 'TELEGRAM_NOT_LINKED' || result.error?.code === 'TELEGRAM_SESSION_EXPIRED') {
             const session = await auth.getSession()
-            if (session.data.session?.user?.role && session.data.session?.auth_method === 'telegram') {
-              result = { data: { user: session.data.session.user }, error: null }
+            const cachedUser = session.data.session?.user
+            if (cachedUser?.role && (cachedUser.auth_method === 'telegram' || session.data.session?.auth_method === 'telegram')) {
+              result = { data: { user: cachedUser }, error: null }
             }
           }
         } else {
