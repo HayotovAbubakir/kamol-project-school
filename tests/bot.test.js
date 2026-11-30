@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { normalizeStudentCode, registerHandlers, splitTelegramText } from '../bot/handlers.mjs'
 import { BTN, keyboardForRole } from '../bot/keyboard.mjs'
-import { feeReminderText, paymentsText, scheduleText } from '../bot/messages.mjs'
+import { attendanceMonthText, feeReminderText, paymentsText, scheduleText } from '../bot/messages.mjs'
 
 const dbMocks = vi.hoisted(() => ({
   getLinkByChat: vi.fn(),
@@ -173,12 +173,17 @@ describe('Telegram bot message texts', () => {
     const text = scheduleText([
       { date: '2026-11-30', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
       { date: '2026-12-02', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
-      { date: '2026-12-07', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
-    ])
-    expect(text).toContain('Haftalik dars (har hafta takrorlanadi)')
-    expect(text).toContain('Dushanba · 15:00–16:30 · Starter01')
-    expect(text).toContain('Chorshanba · 15:00–16:30 · Starter01')
+      { date: '2026-12-04', startTime: '15:00', endTime: '16:30', groupName: 'Starter01' },
+    ], new Date('2026-11-30T08:00:00+05:00'))
+    expect(text).toContain('Starter01')
+    expect(text).toContain('Har hafta:')
+    expect(text).toContain('Dushanba · 15:00–16:30')
+    expect(text).toContain('Chorshanba · 15:00–16:30')
+    expect(text).toContain('Juma · 15:00–16:30')
     expect(text.match(/Dushanba · 15:00/g)).toHaveLength(1)
+    expect(text).toContain('Keyingi dars')
+    expect(text).toContain('Bugun, Dushanba 30.11')
+    expect(text).not.toContain('04.12')
   })
 
   it('reminds about unpaid monthly fees', () => {
@@ -199,7 +204,31 @@ describe('Telegram bot message texts', () => {
 
   it('shows a moved lesson on its original day', () => {
     const text = scheduleText([{ date: '2026-03-02', startTime: '10:00', endTime: '11:30', groupName: 'IELTS', status: 'rescheduled', newDate: '2026-03-04' }])
-    expect(text).toContain('KO‘CHIRILDI → 04.03.2026')
-    expect(text).toContain('Yaqin darslar')
+    expect(text).toContain('ko‘chirildi → 04.03')
+    expect(text).toContain('O‘zgarishlar')
+  })
+
+  it('lists monthly attendance by weekday and time, not a raw date dump', () => {
+    const text = attendanceMonthText([
+      {
+        date: '2026-11-30',
+        status: 'present',
+        note: 'Darsdan juda erta keldi',
+        checked_in_at: '2026-11-30T08:38:00.000Z',
+        groups: { name: 'Starter01' },
+      },
+      {
+        date: '2026-11-27',
+        status: 'present',
+        groups: { name: 'Starter01' },
+      },
+    ], 2026, 11)
+    expect(text).toContain('Davomat · Noyabr 2026')
+    expect(text).toContain('Dushanba, 30.11')
+    expect(text).toContain('Starter01 · Keldi · 13:38')
+    expect(text).toContain('Erta keldi')
+    expect(text).not.toContain('Izoh:')
+    expect(text).not.toContain('Darsdan juda erta')
+    expect(text).toContain('Juma, 27.11')
   })
 })

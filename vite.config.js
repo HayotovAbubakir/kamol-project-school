@@ -3,6 +3,8 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+const SCHOOL_ORIGIN = 'https://school.kamolproject.com'
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/',
@@ -10,12 +12,12 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: globalThis.process?.env?.DEV_API_TARGET || 'https://kamol-project-school.hayotovabubakir.workers.dev',
+        target: globalThis.process?.env?.DEV_API_TARGET || SCHOOL_ORIGIN,
         changeOrigin: true,
         secure: true,
         configure: (proxy) => {
           proxy.on('proxyReq', (proxyReq) => {
-            proxyReq.setHeader('origin', 'https://kamol-project-school.hayotovabubakir.workers.dev')
+            proxyReq.setHeader('origin', SCHOOL_ORIGIN)
           })
         },
       },

@@ -305,7 +305,7 @@ export async function loadStudents(profile) {
   const staffRole = profile?.role !== 'teacher'
   const [studentRows, membershipRows, profileRows, linkRows] = await Promise.all([
     cloudflare.from('students').select(columns).order('name').all(),
-    cloudflare.from('group_students').select('group_id, student_id').order('group_id').all(),
+    cloudflare.from('group_students').select('group_id, student_id, monthly_fee').order('group_id').all(),
     staffRole && canAccessTable(profile?.role, 'profiles')
       ? cloudflare.from('profiles').select('id, student_id, telegram_id').eq('role', 'student').all()
       : { data: [], error: null },
@@ -317,12 +317,22 @@ export async function loadStudents(profile) {
   if (!students.length) return students
   const memberships = unwrap(membershipRows)
   const groupIdsByStudent = new Map()
+  const groupFeesByStudent = new Map()
   for (const row of memberships) {
     const list = groupIdsByStudent.get(row.student_id) || []
     list.push(row.group_id)
     groupIdsByStudent.set(row.student_id, list)
+    if (row.monthly_fee != null && row.monthly_fee !== '') {
+      const fees = groupFeesByStudent.get(row.student_id) || {}
+      fees[row.group_id] = Number(row.monthly_fee) || 0
+      groupFeesByStudent.set(row.student_id, fees)
+    }
   }
-  const withGroups = students.map((item) => ({ ...item, group_ids: groupIdsByStudent.get(item.id) || [] }))
+  const withGroups = students.map((item) => ({
+    ...item,
+    group_ids: groupIdsByStudent.get(item.id) || [],
+    group_fees: groupFeesByStudent.get(item.id) || {},
+  }))
   if (profile?.role === 'teacher') return withGroups
   const profiles = unwrap(profileRows).filter((item) => item.student_id)
   const links = unwrap(linkRows)

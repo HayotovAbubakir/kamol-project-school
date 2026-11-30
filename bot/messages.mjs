@@ -41,6 +41,28 @@ function formatDateOnly(value) {
   return year && month && day ? `${day}.${month}.${year}` : String(value || '—')
 }
 
+function formatDayMonth(value) {
+  const [, month, day] = String(value || '').slice(0, 10).split('-')
+  return month && day ? `${day}.${month}` : String(value || '—')
+}
+
+function tashkentTodayIso(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tashkent',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+function nextCalendarDate(iso) {
+  const date = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + 1)
+  return date.toISOString().slice(0, 10)
+}
+
+const WEEKDAY_ORDER = ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba']
+
 export function menuText() {
   return 'Kerakli bo‘limni tanlang.'
 }
@@ -88,13 +110,27 @@ export function statusText({ student, groups, expected, paid, remaining, month, 
   ].join('\n')
 }
 
+function humanizeAttendanceNote(note) {
+  const text = String(note || '').trim()
+  if (!text) return ''
+  if (text === 'Darsdan juda erta keldi') return 'Erta keldi'
+  if (text === 'Dars tugagach keldi') return 'Darsdan keyin keldi'
+  return text
+}
+
 export function attendanceMonthText(rows, year, month) {
-  const title = `${String(month).padStart(2, '0')}.${year}`
+  const title = `${monthLabel(month)} ${year}`
   if (!rows.length) return `Davomat · ${title}\n\nBu oyda yozuv yo‘q.`
   const lines = rows.map((row) => {
     const status = STATUS[row.status] || row.status
-    const group = row.groups?.name || '—'
-    return `${formatDateOnly(row.date)} — ${status} (${group})${row.note ? `\n  Izoh: ${row.note}` : ''}`
+    const group = row.groups?.name || row.group_name || '—'
+    const arrived = visitClock(row.checked_in_at || row.checkedInAt)
+    const late = Number(row.late_minutes ?? row.lateMinutes) || 0
+    const bits = [group, status]
+    if (arrived) bits.push(arrived)
+    if (row.status === 'late' && late > 0) bits.push(`${late} daqiqa`)
+    const note = humanizeAttendanceNote(row.note)
+    return [`${lessonWeekday(row.date)}, ${formatDayMonth(row.date)}`, bits.join(' · '), note].filter(Boolean).join('\n')
   })
   return [`Davomat · ${title}`, '', ...lines].join('\n')
 }
@@ -110,7 +146,7 @@ function visitClock(iso) {
 }
 
 export function campusVisitsMonthText(rows, year, month) {
-  const title = `${String(month).padStart(2, '0')}.${year}`
+  const title = `${monthLabel(month)} ${year}`
   if (!rows.length) {
     return `Tashriflar · ${title}\n\nDars bo‘lmagan kunlarda maktabga kelish yo‘q.`
   }
@@ -120,7 +156,7 @@ export function campusVisitsMonthText(rows, year, month) {
     const parts = []
     if (arrived) parts.push(`keldi ${arrived}`)
     if (left) parts.push(`ketdi ${left}`)
-    return `${formatDateOnly(row.date)} — ${parts.join(' · ') || 'tashrif'}`
+    return `${lessonWeekday(row.date)}, ${formatDayMonth(row.date)} — ${parts.join(' · ') || 'tashrif'}`
   })
   return [`Tashriflar · ${title}`, 'Dars bo‘lmagan kunlardagi kelish-ketish.', '', ...lines].join('\n')
 }
@@ -131,33 +167,68 @@ function lessonWeekday(date) {
   return Number.isNaN(parsedDate.getTime()) ? '' : weekdays[parsedDate.getUTCDay()]
 }
 
-export function scheduleText(rows) {
+function lessonClock(lesson) {
+  return `${lesson.startTime || '—'}–${lesson.endTime || '—'}`
+}
+
+function dayLabel(date, today) {
+  const weekday = lessonWeekday(date)
+  const when = date === today ? 'Bugun' : date === nextCalendarDate(today) ? 'Ertaga' : weekday
+  const prefix = date === today || date === nextCalendarDate(today) ? `${when}, ${weekday}` : weekday
+  return `${prefix} ${formatDayMonth(date)}`
+}
+
+function lessonChangeLabel(lesson) {
+  if (lesson.status === 'cancelled') return 'bekor qilingan'
+  if (lesson.status === 'rescheduled') {
+    return lesson.newDate ? `ko‘chirildi → ${formatDayMonth(lesson.newDate)}` : 'ko‘chirildi'
+  }
+  if (lesson.status === 'changed') return 'o‘zgartirilgan'
+  return ''
+}
+
+export function scheduleText(rows, now = new Date()) {
   if (!rows.length) return 'Yaqin 14 kunda dars yo‘q.'
-  const pattern = []
+  const today = tashkentTodayIso(now)
+  const groups = new Map()
   const seen = new Set()
   for (const lesson of rows) {
     if (['cancelled', 'rescheduled'].includes(lesson.status)) continue
     const weekday = lessonWeekday(lesson.date)
-    const key = `${weekday}|${lesson.startTime || ''}|${lesson.endTime || ''}|${lesson.groupName || ''}`
+    const group = lesson.groupName || 'Guruh'
+    const key = `${group}|${weekday}|${lesson.startTime || ''}|${lesson.endTime || ''}`
     if (seen.has(key)) continue
     seen.add(key)
-    pattern.push(`• ${weekday} · ${lesson.startTime || '—'}–${lesson.endTime || '—'} · ${lesson.groupName || '—'}`)
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group).push({ weekday, startTime: lesson.startTime, endTime: lesson.endTime })
   }
-  const lines = rows.map((lesson) => {
-    const date = lesson.date || ''
-    const weekday = lessonWeekday(date)
-    const status = lesson.status === 'cancelled'
-      ? ' · BEKOR QILINGAN'
-      : lesson.status === 'rescheduled'
-        ? ` · KO‘CHIRILDI${lesson.newDate ? ` → ${formatDateOnly(lesson.newDate)}` : ''}`
-        : lesson.status === 'changed' ? ' · O‘ZGARTIRILGAN' : ''
-    return `• ${weekday} ${formatDateOnly(date)} · ${lesson.startTime || '—'}–${lesson.endTime || '—'} · ${lesson.groupName}${status}${lesson.reason ? `\n  Sabab: ${lesson.reason}` : ''}`
-  })
-  return [
-    ...(pattern.length ? ['Haftalik dars (har hafta takrorlanadi)', ...pattern, ''] : []),
-    'Yaqin darslar',
-    ...lines,
-  ].join('\n')
+  for (const slots of groups.values()) {
+    slots.sort((left, right) => WEEKDAY_ORDER.indexOf(left.weekday) - WEEKDAY_ORDER.indexOf(right.weekday)
+      || String(left.startTime || '').localeCompare(String(right.startTime || '')))
+  }
+
+  const patternLines = []
+  for (const [group, slots] of groups) {
+    if (patternLines.length) patternLines.push('')
+    patternLines.push(group, 'Har hafta:')
+    for (const slot of slots) patternLines.push(`• ${slot.weekday} · ${lessonClock(slot)}`)
+  }
+
+  const next = rows.find((lesson) => lesson.date >= today && !['cancelled', 'rescheduled'].includes(lesson.status))
+  const nextLines = next
+    ? ['', 'Keyingi dars', `${dayLabel(next.date, today)} · ${lessonClock(next)}${next.groupName ? ` · ${next.groupName}` : ''}`]
+    : []
+
+  const changes = rows.filter((lesson) => ['cancelled', 'rescheduled', 'changed'].includes(lesson.status))
+  const changeLines = changes.length
+    ? ['', 'O‘zgarishlar', ...changes.map((lesson) => {
+      const extra = lesson.reason ? `\n  Sabab: ${lesson.reason}` : ''
+      return `• ${lessonWeekday(lesson.date)} ${formatDayMonth(lesson.date)} · ${lessonClock(lesson)} · ${lesson.groupName || '—'} — ${lessonChangeLabel(lesson)}${extra}`
+    })]
+    : []
+
+  if (!patternLines.length && !next && !changes.length) return 'Yaqin 14 kunda dars yo‘q.'
+  return [...patternLines, ...nextLines, ...changeLines].join('\n').trim()
 }
 
 /** To‘lov yozuvida guruh saqlanmaydi — faqat qaysi oy uchun va qanday to‘langani ko‘rsatiladi. */

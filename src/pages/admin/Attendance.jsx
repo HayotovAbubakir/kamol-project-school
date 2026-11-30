@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Badge, PageHeader } from '../../components/ui'
 import { useData } from '../../context/DataContext'
 import { useLanguage } from '../../context/LanguageContext'
-import { formatDate, todayISO } from '../../lib/utils'
+import { attendanceArrivedAt, formatDateTime, humanizeAttendanceNote, todayISO } from '../../lib/utils'
 import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { faceApi } from '../../lib/faceApi.js'
@@ -80,10 +80,10 @@ export default function AdminAttendance() {
                       <td>{group?.name ?? '—'}</td>
                       <td>
                         <Badge tone={tone}>{STATUS_KEYS[record.status] ? t(STATUS_KEYS[record.status]) : record.status}</Badge>
-                        {FACE_ID_ENABLED ? <>{' '}<AttendanceSourceTag record={record} labels={faceLabels} /></> : null}
+                        {FACE_ID_ENABLED ? <>{' '}<AttendanceSourceTag record={record} labels={faceLabels} showTime={false} /></> : null}
                       </td>
-                      <td>{record.note || '—'}</td>
-                      <td>{formatDate(record.markedAt)}</td>
+                      <td>{humanizeAttendanceNote(record.note) || '—'}</td>
+                      <td>{formatDateTime(attendanceArrivedAt(record))}</td>
                     </tr>
                   )
                 })

@@ -30,6 +30,16 @@ describe('monthFeeForStudent', () => {
     })
     expect(futureJoin.remaining).toBe(0)
   })
+
+  it('uses a per-student group fee when student_fee is set', () => {
+    const fee = monthFeeForStudent({
+      groups: [{ id: 'g1', name: 'Starter01', monthly_fee: 1_200_000, student_fee: 700_000 }],
+      payments: [],
+      month: 11,
+      year: 2026,
+    })
+    expect(fee).toMatchObject({ expected: 700_000, remaining: 700_000 })
+  })
 })
 
 describe('sendFeeReminders', () => {

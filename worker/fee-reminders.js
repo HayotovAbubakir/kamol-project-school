@@ -1,4 +1,4 @@
-import { groupFeeForMonth, groupFeeHistoryByGroup } from '../shared/fees.js'
+import { groupFeeForMonth, groupFeeHistoryByGroup, parseNullableFee } from '../shared/fees.js'
 import { feeReminderText } from '../bot/messages.mjs'
 
 export function tashkentFeeMonth(now = new Date()) {
@@ -22,7 +22,10 @@ export function monthFeeForStudent({ groups = [], history = [], payments = [], m
   }
   const historyByGroup = groupFeeHistoryByGroup(history)
   const groupLines = groups.map((group) => {
-    const monthlyFee = groupFeeForMonth(group.monthly_fee ?? group.monthlyFee, historyByGroup.get(group.id) || [], month, year)
+    const personal = parseNullableFee(group.student_fee ?? group.studentFee)
+    const monthlyFee = personal != null
+      ? personal
+      : groupFeeForMonth(group.monthly_fee ?? group.monthlyFee, historyByGroup.get(group.id) || [], month, year)
     return { id: group.id, name: group.name, monthly_fee: monthlyFee }
   })
   const expected = groupLines.reduce((sum, group) => sum + (Number(group.monthly_fee) || 0), 0)
@@ -47,7 +50,7 @@ async function loadFeeInputs(env, studentIds, month, year) {
   if (!studentIds.length) return { groups: [], history: [], payments: [] }
   const ids = placeholders(studentIds.length)
   const [groupRows, historyRows, paymentRows] = await Promise.all([
-    env.DB.prepare(`SELECT gs.student_id, g.id, g.name, g.monthly_fee
+    env.DB.prepare(`SELECT gs.student_id, g.id, g.name, g.monthly_fee, gs.monthly_fee AS student_fee
       FROM group_students gs JOIN groups g ON g.id = gs.group_id
       WHERE gs.student_id IN (${ids})`).bind(...studentIds).all(),
     env.DB.prepare(`SELECT h.group_id, h.monthly_fee, h.valid_from

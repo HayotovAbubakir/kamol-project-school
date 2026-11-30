@@ -1,6 +1,6 @@
 import { studentMonthlyFee, studentPaidForMonth, isStudentDebtor, slotTeacherId } from './store'
-import { currentMonthYear, localDateISO } from './utils'
-import { getRuntimeLocale, translate } from '../i18n/runtime'
+import { currentMonthYear, localDateISO, weekdayNameFromIso } from './utils'
+import { translate } from '../i18n/runtime'
 import { getEffectiveLesson } from '../../shared/schedule.js'
 
 const MONTH_KEYS = [
@@ -90,7 +90,7 @@ export function getWeeklyAttendance(data, groupIds = null) {
     const d = new Date(now)
     d.setDate(now.getDate() - i)
     const iso = localDateISO(d)
-    const label = d.toLocaleDateString(getRuntimeLocale(), { weekday: 'short', day: 'numeric' })
+    const label = `${weekdayNameFromIso(iso)} ${d.getDate()}`
     const count = data.attendance.filter((a) => {
       if (a.date !== iso) return false
       if (allow && !allow.has(a.groupId)) return false

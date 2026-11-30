@@ -72,11 +72,56 @@ export function formatDate(dateStr) {
   if (!dateStr) return '—'
   const parts = dateParts(dateStr)
   if (!parts.year) return '—'
-  return new Date(parts.year, parts.month - 1, parts.day).toLocaleDateString(getRuntimeLocale(), {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  })
+  return `${String(parts.day).padStart(2, '0')}.${String(parts.month).padStart(2, '0')}.${parts.year}`
+}
+
+/** Sana + soat (Toshkent). Faqat sana bo‘lsa soat qo‘shilmaydi. */
+export function formatDateTime(iso) {
+  if (!iso) return '—'
+  const raw = String(iso)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw.slice(0, 10)) && raw.length <= 10) return formatDate(raw)
+  const time = formatTimeOfDay(raw)
+  const day = schoolDayISO(raw)
+  if (!day && !time) return '—'
+  if (!time) return day ? formatDate(day) : '—'
+  return `${time} · ${day ? formatDate(day) : ''}`.trim().replace(/ ·$/, '')
+}
+
+export function attendanceArrivedAt(record) {
+  return record?.checkedInAt || record?.checked_in_at || record?.markedAt || record?.marked_at || ''
+}
+
+export function humanizeAttendanceNote(note) {
+  const text = String(note || '').trim()
+  if (!text) return ''
+  if (text === 'Darsdan juda erta keldi') return 'Erta keldi'
+  if (text === 'Dars tugagach keldi') return 'Darsdan keyin keldi'
+  return text
+}
+
+const WEEKDAY_KEYS = {
+  1: 'domain.weekday.monday',
+  2: 'domain.weekday.tuesday',
+  3: 'domain.weekday.wednesday',
+  4: 'domain.weekday.thursday',
+  5: 'domain.weekday.friday',
+  6: 'domain.weekday.saturday',
+  7: 'domain.weekday.sunday',
+}
+
+/** Hafta kuni: 1 = Dushanba … 7 = Yakshanba. Intl ishlatilmaydi — Windows `uz-UZ` Mon qaytaradi. */
+export function weekdayName(isoWeekday) {
+  const key = WEEKDAY_KEYS[Number(isoWeekday)]
+  return key ? translate(key) : ''
+}
+
+export function weekdayNameFromIso(value) {
+  const iso = String(value || '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return ''
+  const date = new Date(`${iso}T12:00:00Z`)
+  if (Number.isNaN(date.getTime())) return ''
+  const jsDay = date.getUTCDay()
+  return weekdayName(jsDay === 0 ? 7 : jsDay)
 }
 
 /** Local calendar date as YYYY-MM-DD (UTC emas). */

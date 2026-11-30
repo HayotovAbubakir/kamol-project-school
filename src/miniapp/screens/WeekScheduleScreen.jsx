@@ -32,6 +32,20 @@ function weeklyPattern(entries) {
   ))
 }
 
+function patternByGroup(entries) {
+  const groups = []
+  const indexByName = new Map()
+  for (const lesson of weeklyPattern(entries)) {
+    const name = lesson.groupName || ''
+    if (!indexByName.has(name)) {
+      indexByName.set(name, groups.length)
+      groups.push({ name, lessons: [] })
+    }
+    groups[indexByName.get(name)].lessons.push(lesson)
+  }
+  return groups
+}
+
 function LessonRow({ lesson, teachers, showTeacher, onChangeGroup, muted = false }) {
   const teacherNames = new Map(teachers.map((teacher) => [teacher.id, teacher.name]))
   const status = lessonStatusText(lesson)
@@ -72,55 +86,62 @@ export default function WeekScheduleScreen({
   const byDay = new Map(days.map((day) => [day, []]))
   for (const lesson of entries) byDay.get(lesson.date)?.push(lesson)
   for (const list of byDay.values()) list.sort((left, right) => String(left.startTime || '').localeCompare(String(right.startTime || '')))
-  const pattern = weeklyPattern(entries)
-  const hasAny = pattern.length || [...byDay.values()].some((list) => list.length)
+  const groupedPattern = patternByGroup(entries)
+  const upcomingDays = days.filter((day) => (byDay.get(day) || []).length)
+  const hasAny = groupedPattern.length || upcomingDays.length
 
   if (!hasAny) return <section className={className}><EmptyState title={t('Jadval bo‘sh')} /></section>
 
+  const todayHasLesson = (byDay.get(today) || []).length > 0
+
   return (
     <section className={`${className} grid gap-3`.trim()}>
-      {pattern.length > 0 && (
-        <Card>
-          <h2 className="font-bold">{t('Har hafta')}</h2>
-          <p className="mt-1 text-xs text-[var(--mini-muted)]">{t('Guruhning oddiy dars kunlari')}</p>
+      {groupedPattern.map((group) => (
+        <Card key={group.name || 'group'}>
+          <h2 className="font-bold">{group.name || t('Har hafta')}</h2>
+          <p className="mt-1 text-xs text-[var(--mini-muted)]">{t('Har hafta shu kunlari')}</p>
           <div className="mt-2">
-            {pattern.map((lesson) => (
-              <div key={lessonKey(lesson)} className="flex items-baseline justify-between gap-3 border-t border-[var(--mini-border)] py-2 first:border-t-0">
-                <p className="min-w-[6.5rem] text-sm font-bold">{weekdayLong(lesson.weekday)}</p>
-                <p className="min-w-0 flex-1 text-right text-sm">
+            {group.lessons.map((lesson) => (
+              <div key={lessonKey(lesson)} className="flex items-baseline justify-between gap-3 border-t border-[var(--mini-border)] py-2.5 first:border-t-0">
+                <p className="min-w-[7rem] text-sm font-bold">{weekdayLong(lesson.weekday)}</p>
+                <p className="min-w-0 flex-1 text-right text-sm font-semibold tabular-nums">
                   {lesson.startTime || '—'}{lesson.endTime ? `–${lesson.endTime}` : ''}
-                  <span className="mt-0.5 block text-xs font-normal text-[var(--mini-muted)]">{lesson.groupName}</span>
                 </p>
               </div>
             ))}
           </div>
         </Card>
+      ))}
+      {!todayHasLesson && groupedPattern.length > 0 && (
+        <p className="px-1 text-sm text-[var(--mini-muted)]">{t('Bugun dars yo‘q')}</p>
       )}
-      <h2 className="px-1 text-sm font-bold text-[var(--mini-muted)]">{t('Yaqin 7 kun')}</h2>
-      {days.map((day) => {
-        const lessons = byDay.get(day) || []
-        return (
-          <Card key={day}>
-            <h2 className="font-bold">
-              {day === today ? t('Bugun') : weekdayLong(isoWeekday(day))}
-              <span className="ml-2 text-xs font-normal text-[var(--mini-muted)]">{displayIsoDate(day)}</span>
-            </h2>
-            <div className="mt-2">
-              {lessons.length
-                ? lessons.map((lesson) => (
-                  <LessonRow
-                    key={`${lesson.groupId}-${lesson.slotId}-${lesson.date}`}
-                    lesson={lesson}
-                    teachers={teachers}
-                    showTeacher={showTeacher}
-                    onChangeGroup={onChangeGroup}
-                  />
-                ))
-                : <p className="py-1 text-sm text-[var(--mini-muted)]">{t('Dars yo‘q')}</p>}
-            </div>
-          </Card>
-        )
-      })}
+      {upcomingDays.length > 0 && (
+        <>
+          <h2 className="px-1 text-sm font-bold text-[var(--mini-muted)]">{t('Keyingi darslar')}</h2>
+          {upcomingDays.map((day) => {
+            const lessons = byDay.get(day) || []
+            return (
+              <Card key={day}>
+                <h2 className="font-bold">
+                  {day === today ? t('Bugun') : weekdayLong(isoWeekday(day))}
+                  <span className="ml-2 text-xs font-normal text-[var(--mini-muted)]">{displayIsoDate(day)}</span>
+                </h2>
+                <div className="mt-2">
+                  {lessons.map((lesson) => (
+                    <LessonRow
+                      key={`${lesson.groupId}-${lesson.slotId}-${lesson.date}`}
+                      lesson={lesson}
+                      teachers={teachers}
+                      showTeacher={showTeacher}
+                      onChangeGroup={onChangeGroup}
+                    />
+                  ))}
+                </div>
+              </Card>
+            )
+          })}
+        </>
+      )}
     </section>
   )
 }

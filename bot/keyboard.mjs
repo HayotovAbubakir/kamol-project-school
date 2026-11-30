@@ -43,7 +43,7 @@ export const BOT_COMMANDS = [
   { command: 'start', description: 'Boshlash yoki qayta ulash' },
   { command: 'menu', description: 'Asosiy menyu' },
   { command: 'holat', description: 'Shu oy to‘lov holati va guruhlar' },
-  { command: 'jadval', description: 'Yaqin 14 kunlik dars jadvali' },
+  { command: 'jadval', description: 'Haftalik dars jadvali' },
   { command: 'davomat', description: 'Oy bo‘yicha davomat' },
   { command: 'tashrif', description: 'Dars bo‘lmagan kundagi kelish-ketish' },
   { command: 'tolov', description: 'To‘lovlar tarixi' },

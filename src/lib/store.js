@@ -1,6 +1,6 @@
 import { currentMonthYear, dateParts, timesOverlap, timeToMinutes, todayISO } from './utils'
 import { translate } from '../i18n/runtime'
-import { groupFeeForMonth } from '../../shared/fees.js'
+import { groupFeeForMonth, parseNullableFee } from '../../shared/fees.js'
 
 /** Pure helpers kept for charts / UI (no localStorage). */
 
@@ -128,13 +128,21 @@ export function groupMonthlyFee(group, month, year) {
   return groupFeeForMonth(group.monthlyFee, group.feeHistory, month, year)
 }
 
+/** Shu o‘quvchi uchun guruh narxi: shaxsiy override bo‘lsa u, aks holda guruh narxi. */
+export function studentGroupFee(student, group, month, year) {
+  if (!group) return 0
+  const override = parseNullableFee(student?.groupFees?.[group.id])
+  if (override != null) return override
+  return groupMonthlyFee(group, month, year)
+}
+
 /** O‘quvchi to‘lovi = a’zo bo‘lgan guruhlar oylik to‘lovlari yig‘indisi (oy berilsa — o‘sha oy narxida). */
 export function studentMonthlyFee(student, groups = [], month, year) {
   const ids = student?.groupIds || []
   if (!ids.length) return 0
   return ids.reduce((sum, groupId) => {
     const group = groups.find((g) => g.id === groupId)
-    return sum + groupMonthlyFee(group, month, year)
+    return sum + studentGroupFee(student, group, month, year)
   }, 0)
 }
 
@@ -169,7 +177,7 @@ export function remainingFee(student, payments, month, year, groups = null) {
 /** To‘lovni guruh ulushiga taqsimlash (ko‘p guruhda proporsional) */
 export function amountAttributedToGroup(payments, student, group, groups, month, year) {
   const paid = amountPaidForMonth(payments, student?.id, month, year)
-  const groupFee = groupMonthlyFee(group, month, year)
+  const groupFee = studentGroupFee(student, group, month, year)
   if (groupFee <= 0 || paid <= 0) return 0
   const totalFee = studentMonthlyFee(student, groups, month, year)
   if (totalFee <= 0) return 0
@@ -196,14 +204,16 @@ export function recentMonthYears(count = 6) {
 /** Guruh bo‘yicha oy moliyasi: kerak / to‘langan / qoldiq + o‘quvchilar */
 export function getGroupMonthFinance(group, members, payments, groups, month, year) {
   const fee = groupMonthlyFee(group, month, year)
-  const expected = members.length * fee
+  let expected = 0
   let collected = 0
   const rows = members.map((student) => {
+    const studentFee = studentGroupFee(student, group, month, year)
+    expected += studentFee
     const attributed = amountAttributedToGroup(payments, student, group, groups, month, year)
-    const towardFee = Math.min(attributed, fee)
+    const towardFee = Math.min(attributed, studentFee)
     collected += towardFee
-    const due = Math.max(0, fee - towardFee)
-    const fullyPaid = fee > 0 ? towardFee >= fee - 0.009 : attributed > 0
+    const due = Math.max(0, studentFee - towardFee)
+    const fullyPaid = studentFee > 0 ? towardFee >= studentFee - 0.009 : attributed > 0
     const partial = !fullyPaid && towardFee > 0
     return {
       student,

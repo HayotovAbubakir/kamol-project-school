@@ -21,6 +21,13 @@ export function groupFeeForMonth(currentFee, history, month, year) {
   return match ? Number(match.fee) || 0 : 0
 }
 
+/** Shaxsiy narx: NULL/bo‘sh = guruh narxi; 0 ham amal qiladi. */
+export function parseNullableFee(value) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
 /** Tarix qatorlarini guruh bo‘yicha guruhlash. */
 export function groupFeeHistoryByGroup(rows = []) {
   const byGroup = new Map()

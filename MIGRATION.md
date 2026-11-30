@@ -73,7 +73,7 @@ GitHub prompts for the value; do not put it in a command argument or chat. Also 
 - Applied migrations `0001`–`0004` to remote D1. Before migration, the only profile was the existing owner; groups, students, and teachers were empty. The owner profile remains after migration.
 - Replayed all four migrations against a clean local D1 successfully. The remote schema includes the homework Telegram source-message fields.
 - Reused the existing `kamol-files` R2 bucket. A temporary production object was uploaded, downloaded and hash-compared, then deleted.
-- Deployed Worker and static assets at <https://kamol-project-school.hayotovabubakir.workers.dev> (version `552779bb-df18-4200-ba5c-1a7632b9ea3b`). `/api/health`, `/`, and `/miniapp.html` after redirect returned HTTP 200. Unauthenticated finance, homework and question API requests returned HTTP 401.
+- Deployed Worker and static assets at <https://school.kamolproject.com>. `/api/health`, `/`, and `/miniapp.html` after redirect returned HTTP 200. Unauthenticated finance, homework and question API requests returned HTTP 401.
 - Worker secret names were checked without reading or printing values; `TELEGRAM_BOT_TOKEN` and required Worker secrets are present. The GitHub secret `CLOUDFLARE_API_TOKEN` is absent, so the Actions deploy job skips successfully with a clear message.
 - Owner login was not tested because the existing owner password is not available in this environment. Telegram `getWebhookInfo`, real `/start`, and phone-based voice/video-note delivery were not verified.
 - No old Supabase data was migrated. The previous Supabase project was not accessed and may be deleted by its owner at any time.

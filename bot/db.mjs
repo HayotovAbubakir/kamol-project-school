@@ -140,13 +140,21 @@ export async function unlinkChat(db, chatId) {
 }
 
 export async function getStudentGroups(db, studentId) {
-  const { data: memberships, error } = await db.from('group_students').select('group_id').eq('student_id', studentId)
+  const { data: memberships, error } = await db.from('group_students').select('group_id, monthly_fee').eq('student_id', studentId)
   if (error) throw error
   const ids = (memberships || []).map((row) => row.group_id).filter(Boolean)
   if (!ids.length) return []
   const { data, error: groupsError } = await db.from('groups').select('id, name, monthly_fee').in('id', ids)
   if (groupsError) throw groupsError
-  return data || []
+  const overrideByGroup = new Map((memberships || []).map((row) => [row.group_id, row.monthly_fee]))
+  return (data || []).map((group) => {
+    const override = overrideByGroup.get(group.id)
+    if (override == null || override === '') return group
+    const personal = Number(override)
+    return Number.isFinite(personal) && personal >= 0
+      ? { ...group, monthly_fee: personal }
+      : group
+  })
 }
 
 /** Asia/Tashkent bo‘yicha bugungi sana (YYYY-MM-DD). Worker UTC’da ishlaydi. */
@@ -184,7 +192,7 @@ export async function getAttendanceForStudentMonth(db, studentId, year, month) {
   endAnchor.setUTCDate(0)
   const end = endAnchor.toISOString().slice(0, 10)
   const { data, error } = await db.from('attendance')
-    .select('date, status, note, group_id, groups(name)')
+    .select('date, status, note, group_id, checked_in_at, late_minutes, groups(name)')
     .eq('student_id', studentId)
     .gte('date', start)
     .lte('date', end)
@@ -205,7 +213,7 @@ export async function getCampusVisitsForStudentMonth(db, studentId, year, month)
     .gte('date', start)
     .lte('date', end)
     .order('date', { ascending: false })
-  if (error) throw error
+  if (error) throw new Error(error.message || 'Tashriflarni yuklab bo‘lmadi.')
   return data || []
 }
 

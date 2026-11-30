@@ -42,7 +42,7 @@ const COLUMNS = {
   groups: ['id', 'name', 'teacher_id', 'monthly_fee', 'schedule', 'created_at'],
   students: ['id', 'name', 'patronymic', 'phone', 'parent_phone', 'monthly_fee', 'joined_at', 'public_code', 'login', 'telegram_id', 'created_at'],
   telegram_links: ['chat_id', 'student_id', 'linked_at'],
-  group_students: ['group_id', 'student_id'],
+  group_students: ['group_id', 'student_id', 'monthly_fee'],
   group_fee_history: ['id', 'group_id', 'monthly_fee', 'valid_from', 'created_at'],
   payments: ['id', 'student_id', 'student_name', 'amount', 'month', 'year', 'paid_at', 'method', 'note', 'voided_at', 'voided_by', 'void_reason', 'updated_at', 'updated_by', 'created_at'],
   salary_payments: ['id', 'teacher_id', 'amount', 'paid_at', 'created_at'],
@@ -1116,6 +1116,18 @@ async function canRead(env, profile, table, row, cache = null) {
     }
     return false
   }
+  if (table === 'campus_visits') {
+    if (profile.role === 'student') return row.student_id === profile.student_id
+    if (STAFF.has(profile.role)) return true
+    if (profile.role === 'teacher') {
+      const [studentGroups, teacherGroups] = await Promise.all([
+        membershipGroupIds(env, row.student_id, cache),
+        ownedGroupIds(env, profile, cache),
+      ])
+      return studentGroups.some((id) => teacherGroups.includes(id))
+    }
+    return false
+  }
   if (table === 'homework') {
     if (profile.role === 'student') return (await membershipGroupIds(env, profile.student_id, cache)).includes(row.group_id)
     return row.teacher_id === profile.teacher_id
@@ -2053,9 +2065,13 @@ async function handleStudentRecords(request, env, actor, pathname) {
     statements.push(env.DB.prepare('UPDATE profiles SET username = ? WHERE id = ?').bind(username, student.account_id))
   }
   if (groupIds) {
+    const existing = await env.DB.prepare('SELECT group_id, monthly_fee FROM group_students WHERE student_id = ?')
+      .bind(studentId).all()
+    const feeByGroup = new Map((existing.results || []).map((row) => [row.group_id, row.monthly_fee ?? null]))
     statements.push(env.DB.prepare('DELETE FROM group_students WHERE student_id = ?').bind(studentId))
-    statements.push(...groupIds.map((groupId) => env.DB.prepare('INSERT INTO group_students (group_id, student_id) VALUES (?, ?)')
-      .bind(groupId, studentId)))
+    statements.push(...groupIds.map((groupId) => env.DB.prepare(
+      'INSERT INTO group_students (group_id, student_id, monthly_fee) VALUES (?, ?, ?)',
+    ).bind(groupId, studentId, feeByGroup.has(groupId) ? feeByGroup.get(groupId) : null)))
   }
   if (statements.length) {
     try { await env.DB.batch(statements) } catch (error) {
@@ -2805,19 +2821,25 @@ async function getStudentMiniAppOverview(request, env, profile) {
       submission,
     }
   }))
-  const [paymentRows, attendanceRows, visitRows, groupRows] = await Promise.all([
+  const [paymentRows, attendanceRows, groupRows] = await Promise.all([
     env.DB.prepare(`SELECT id, student_id, student_name, amount, month, year, paid_at, method, voided_at
       FROM payments WHERE student_id = ? ORDER BY paid_at DESC LIMIT 100`).bind(profile.student_id).all(),
     env.DB.prepare(`SELECT a.id, a.student_id, a.group_id, a.date, a.status, a.note, a.source, a.checked_in_at,
         a.late_minutes, g.name AS group_name
       FROM attendance a LEFT JOIN groups g ON g.id = a.group_id
       WHERE a.student_id = ? ORDER BY a.date DESC LIMIT 100`).bind(profile.student_id).all(),
-    env.DB.prepare(`SELECT id, student_id, date, checked_in_at, checked_out_at, source
-      FROM campus_visits WHERE student_id = ? ORDER BY date DESC LIMIT 100`).bind(profile.student_id).all(),
-    env.DB.prepare(`SELECT g.id, g.name, g.teacher_id, g.schedule, g.monthly_fee
+    env.DB.prepare(`SELECT g.id, g.name, g.teacher_id, g.schedule, g.monthly_fee,
+        gs.monthly_fee AS student_fee
       FROM groups g JOIN group_students gs ON gs.group_id = g.id
       WHERE gs.student_id = ? ORDER BY g.name`).bind(profile.student_id).all(),
   ])
+  let visitRows = { results: [] }
+  try {
+    visitRows = await env.DB.prepare(`SELECT id, student_id, date, checked_in_at, checked_out_at, source
+      FROM campus_visits WHERE student_id = ? ORDER BY "date" DESC LIMIT 100`).bind(profile.student_id).all()
+  } catch (error) {
+    console.error('Student campus visits failed', error instanceof Error ? error.name : 'UnknownError')
+  }
   const overviewGroups = groupRows.results || []
   const groupIds = overviewGroups.map((group) => group.id)
   const historyRows = groupIds.length
@@ -3350,7 +3372,8 @@ async function handleBot(request, env, pathname) {
   }
   if (pathname === '/api/bot/student-data') {
     const { student_id, days = 14, payments_limit = 50 } = await request.json()
-    const groups = await env.DB.prepare('SELECT g.id, g.name, g.monthly_fee FROM groups g JOIN group_students gs ON gs.group_id = g.id WHERE gs.student_id = ?').bind(student_id).all()
+    const groups = await env.DB.prepare(`SELECT g.id, g.name, COALESCE(gs.monthly_fee, g.monthly_fee) AS monthly_fee
+      FROM groups g JOIN group_students gs ON gs.group_id = g.id WHERE gs.student_id = ?`).bind(student_id).all()
     const payments = await env.DB.prepare('SELECT amount, month, year, paid_at FROM payments WHERE student_id = ? ORDER BY paid_at DESC LIMIT ?').bind(student_id, payments_limit).all()
     const since = new Date(Date.now() - Number(days) * 86400000).toISOString().slice(0, 10)
     const attendance = await env.DB.prepare('SELECT a.date, a.status, a.note, a.group_id, g.name AS group_name FROM attendance a LEFT JOIN groups g ON g.id = a.group_id WHERE a.student_id = ? AND a.date >= ? ORDER BY a.date DESC').bind(student_id, since).all()

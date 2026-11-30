@@ -425,6 +425,8 @@ export default function MainApp() {
     const studentName = submission.student_name || submission.students?.name || ''
     return matchesStatus && studentName.toLowerCase().includes(reviewStudentFilter.trim().toLowerCase())
   })
+  const visitMonthPrefix = tashkentDateRange().from.slice(0, 7)
+  const monthCampusVisits = campusVisits.filter((item) => String(item.date || '').startsWith(visitMonthPrefix))
   const monthStart = new Date(`${tashkentDateRange().from}T00:00:00+05:00`)
   const thisMonthSubmissions = homeworks.filter((task) => (
     task.submission?.submitted_at && new Date(task.submission.submitted_at) >= monthStart
@@ -2401,21 +2403,36 @@ export default function MainApp() {
               )}
             </Panel>
             <div className="grid gap-3">
-              {(teacher ? visibleAttendance : attendance).map((item) => (
-                <Panel key={item.id}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="font-bold">{student ? (item.groups?.name || t('Guruh')) : (students.find((person) => person.id === item.student_id)?.name || t('O‘quvchi'))}</h2>
-                      <p className="mt-1 text-xs text-[var(--mini-muted)]">{formatDate(item.date)} · {item.groups?.name || t('Guruh')}</p>
-                      {item.note && <p className="mt-2 text-sm">{item.note}</p>}
-                      {FACE_ID_ENABLED ? <p className="mt-2"><AttendanceSourceTag record={item} labels={faceLabels} /></p> : null}
+              {(teacher ? visibleAttendance : attendance).map((item) => {
+                const arrived = item.checked_in_at || item.checkedInAt
+                const note = item.note === 'Darsdan juda erta keldi'
+                  ? t('Erta keldi')
+                  : item.note === 'Dars tugagach keldi'
+                    ? t('Darsdan keyin keldi')
+                    : item.note
+                return (
+                  <Panel key={item.id}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="font-bold">
+                          {weekdayLong(isoWeekday(item.date))}
+                          <span className="ml-2 text-xs font-normal text-[var(--mini-muted)]">{formatDate(item.date)}</span>
+                        </h2>
+                        <p className="mt-1 text-xs text-[var(--mini-muted)]">
+                          {student ? (item.groups?.name || t('Guruh')) : (students.find((person) => person.id === item.student_id)?.name || t('O‘quvchi'))}
+                          {item.groups?.name && !student ? ` · ${item.groups.name}` : ''}
+                          {arrived ? ` · ${formatTimeOfDay(arrived)}` : ''}
+                        </p>
+                        {note && <p className="mt-2 text-sm">{note}</p>}
+                        {FACE_ID_ENABLED ? <p className="mt-2"><AttendanceSourceTag record={item} labels={faceLabels} /></p> : null}
+                      </div>
+                      <span className="rounded-full bg-[var(--mini-bg)] px-3 py-1 text-xs">
+                        {item.status === 'present' ? t('Keldi') : item.status === 'late' ? t('Kechikdi') : t('Kelmagan')}
+                      </span>
                     </div>
-                    <span className="rounded-full bg-[var(--mini-bg)] px-3 py-1 text-xs">
-                      {item.status === 'present' ? t('Keldi') : item.status === 'late' ? t('Kechikdi') : t('Kelmagan')}
-                    </span>
-                  </div>
-                </Panel>
-              ))}
+                  </Panel>
+                )
+              })}
               {!(teacher ? visibleAttendance : attendance).length && !loading && <Panel>{t('Davomat yozuvlari topilmadi.')}</Panel>}
             </div>
             {student ? (
@@ -2424,17 +2441,24 @@ export default function MainApp() {
                   <h2 className="font-bold">{t('Tashriflar')}</h2>
                   <p className="mt-1 text-sm text-[var(--mini-muted)]">{t('Dars bo‘lmagan kunlarda maktabga kelish-ketish.')}</p>
                 </Panel>
-                {campusVisits.map((item) => (
-                  <Panel key={item.id}>
-                    <h2 className="font-bold">{formatDate(item.date)}</h2>
-                    <p className="mt-1 text-xs text-[var(--mini-muted)]">
-                      {item.checked_in_at ? `${t('Keldi')} ${formatTimeOfDay(item.checked_in_at)}` : ''}
-                      {item.checked_in_at && item.checked_out_at ? ' · ' : ''}
-                      {item.checked_out_at ? `${t('Ketdi')} ${formatTimeOfDay(item.checked_out_at)}` : ''}
-                    </p>
-                  </Panel>
-                ))}
-                {!campusVisits.length && !loading && <Panel>{t('Bu oyda tashrif yo‘q.')}</Panel>}
+                {monthCampusVisits.map((item) => {
+                  const arrived = item.checked_in_at || item.checkedInAt
+                  const left = item.checked_out_at || item.checkedOutAt
+                  return (
+                    <Panel key={item.id}>
+                      <h2 className="font-bold">
+                        {weekdayLong(isoWeekday(item.date))}
+                        <span className="ml-2 text-xs font-normal text-[var(--mini-muted)]">{formatDate(item.date)}</span>
+                      </h2>
+                      <p className="mt-1 text-xs text-[var(--mini-muted)]">
+                        {arrived ? `${t('Keldi')} ${formatTimeOfDay(arrived)}` : ''}
+                        {arrived && left ? ' · ' : ''}
+                        {left ? `${t('Ketdi')} ${formatTimeOfDay(left)}` : ''}
+                      </p>
+                    </Panel>
+                  )
+                })}
+                {!monthCampusVisits.length && !loading && <Panel>{t('Bu oyda tashrif yo‘q.')}</Panel>}
               </div>
             ) : null}
           </section>

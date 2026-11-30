@@ -1,6 +1,12 @@
 name = "kamol-project-school"
 compatibility_date = "2025-09-15"
 main = "worker/index.js"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "school.kamolproject.com"
+custom_domain = true
 
 [assets]
 directory = "./dist"
@@ -24,6 +30,8 @@ bucket_name = "kamol-files"
 
 # HR Yordamchi (secretlar: HR_YORDAMCHI_LOGIN, HR_YORDAMCHI_PASSWORD)
 [vars]
+ALLOWED_ORIGIN = "https://school.kamolproject.com"
+TELEGRAM_WEBAPP_URL = "https://school.kamolproject.com/miniapp.html"
 # api.hyordamchi.uz ba’zi muhitlarda 401; maktab hisobi api.hryordamchi.uz da tekshirilgan.
 HR_YORDAMCHI_API_BASE_URL = "https://api.hryordamchi.uz"
 HR_YORDAMCHI_UTC = "+05:00"

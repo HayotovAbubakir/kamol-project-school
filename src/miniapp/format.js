@@ -1,4 +1,4 @@
-import { groupFeeForMonth } from '../../shared/fees.js'
+import { groupFeeForMonth, parseNullableFee } from '../../shared/fees.js'
 import { miniLocale, t } from './i18n.js'
 
 export const SCHOOL_TZ = 'Asia/Tashkent'
@@ -50,12 +50,16 @@ export function isoWeekday(isoDate) {
   return day === 0 ? 7 : day
 }
 
-/** O‘quvchi oylik summasi: a’zo guruhlar narxi yig‘indisi (o‘sha oy narxida). */
+/** O‘quvchi oylik summasi: a’zo guruhlar narxi yig‘indisi (oy + shaxsiy narx). */
 export function studentFee(student, groups, month, year) {
   const byId = new Map(groups.map((group) => [group.id, group]))
-  return (student.group_ids || []).reduce((sum, groupId) => {
+  const overrides = student.group_fees || student.groupFees || {}
+  return (student.group_ids || student.groupIds || []).reduce((sum, groupId) => {
     const group = byId.get(groupId)
-    return group ? sum + groupFeeForMonth(group.monthly_fee, group.feeHistory, month, year) : sum
+    if (!group) return sum
+    const personal = parseNullableFee(overrides[groupId])
+    if (personal != null) return sum + personal
+    return sum + groupFeeForMonth(group.monthly_fee ?? group.monthlyFee, group.feeHistory, month, year)
   }, 0)
 }
 

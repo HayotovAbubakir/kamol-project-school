@@ -105,7 +105,7 @@ beforeAll(async () => {
     "CREATE TABLE face_events (id TEXT PRIMARY KEY, device_id TEXT NOT NULL, dedupe_key TEXT NOT NULL UNIQUE, employee_no TEXT, student_id TEXT, event_time TEXT NOT NULL, major INTEGER, minor INTEGER, raw TEXT NOT NULL DEFAULT '{}', processed INTEGER NOT NULL DEFAULT 0, result TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
     'CREATE TABLE face_lesson_closures (group_id TEXT NOT NULL, date TEXT NOT NULL, slot_id TEXT NOT NULL, absent_count INTEGER NOT NULL DEFAULT 0, closed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (group_id, date, slot_id))',
     'CREATE TABLE telegram_links (chat_id INTEGER PRIMARY KEY, student_id TEXT NOT NULL REFERENCES students(id), linked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
-    'CREATE TABLE group_students (group_id TEXT NOT NULL, student_id TEXT NOT NULL, PRIMARY KEY (group_id, student_id))',
+    'CREATE TABLE group_students (group_id TEXT NOT NULL, student_id TEXT NOT NULL, monthly_fee REAL, PRIMARY KEY (group_id, student_id))',
     "CREATE TABLE groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, teacher_id TEXT, monthly_fee REAL NOT NULL DEFAULT 0, schedule TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
     "CREATE TABLE homework (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, teacher_id TEXT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', due_at TEXT, deadline TEXT, file_url TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)",
     "CREATE TABLE homework_submissions (id TEXT PRIMARY KEY, homework_id TEXT NOT NULL, student_id TEXT NOT NULL, attempt_number INTEGER NOT NULL DEFAULT 1, file_url TEXT, text_answer TEXT NOT NULL DEFAULT '', content_text TEXT NOT NULL DEFAULT '', video_note_url TEXT, voice_url TEXT, status TEXT NOT NULL DEFAULT 'pending', state TEXT NOT NULL DEFAULT 'draft', student_result TEXT, student_reason TEXT NOT NULL DEFAULT '', teacher_result TEXT, feedback TEXT NOT NULL DEFAULT '', review_note TEXT NOT NULL DEFAULT '', submitted_at TEXT, reviewed_by TEXT, reviewed_at TEXT, expires_at INTEGER, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(homework_id, student_id, attempt_number))",
@@ -1079,9 +1079,20 @@ describe('D1 worker routes and authentication', () => {
     const homeworkId = '00000000-0000-4000-8000-000000000001'
     await env.DB.prepare('INSERT INTO homework (id, group_id, teacher_id, title) VALUES (?, ?, ?, ?)')
       .bind(homeworkId, 'telegram-group', 'teacher-one', 'Test homework').run()
+    await env.DB.prepare(`INSERT INTO campus_visits (id, student_id, date, checked_in_at, source)
+      VALUES (?, ?, '2026-11-28', '2026-11-28T14:31:01.000Z', 'hr')`)
+      .bind('visit-telegram-student', 'telegram-student').run()
     const overview = await request('/api/miniapp/student/overview', { token: miniAppSession.session.access_token })
     expect(overview.status).toBe(200)
-    expect((await overview.json()).data.homeworks.map((task) => task.id)).toContain(homeworkId)
+    const overviewData = (await overview.json()).data
+    expect(overviewData.homeworks.map((task) => task.id)).toContain(homeworkId)
+    expect(overviewData.campus_visits).toEqual([
+      expect.objectContaining({
+        student_id: 'telegram-student',
+        date: '2026-11-28',
+        checked_in_at: '2026-11-28T14:31:01.000Z',
+      }),
+    ])
     const openTasks = await request('/api/bot/student-homework', {
       method: 'POST',
       headers: { 'X-Bot-Secret': env.BOT_API_SECRET },
@@ -1884,6 +1895,44 @@ describe('account credentials and explicit student access', () => {
     expect(relogin.status).not.toBe(200)
   })
 
+  it('stores a per-student group fee and keeps it when groups are saved again', async () => {
+    const owner = await loginOwner()
+    const groupId = crypto.randomUUID()
+    await env.DB.prepare('INSERT INTO groups (id, name, monthly_fee, schedule) VALUES (?, ?, ?, ?)')
+      .bind(groupId, 'StarterFee', 1_200_000, '[]').run()
+    const created = (await (await request('/api/students', {
+      method: 'POST',
+      token: owner.access_token,
+      body: { name: 'Shaxsiy Narx', password: 'student-pass-123', auto_username: true, group_ids: [groupId] },
+    })).json()).data
+    const updated = await request('/api/db', {
+      method: 'POST',
+      token: owner.access_token,
+      body: {
+        table: 'group_students',
+        action: 'update',
+        filters: [
+          { op: 'eq', column: 'group_id', value: groupId },
+          { op: 'eq', column: 'student_id', value: created.id },
+        ],
+        values: { monthly_fee: 900_000 },
+        returning: true,
+      },
+    })
+    expect(updated.status).toBe(200)
+    expect((await updated.json()).data[0].monthly_fee).toBe(900_000)
+
+    const keep = await request(`/api/students/${created.id}`, {
+      method: 'POST',
+      token: owner.access_token,
+      body: { action: 'update', group_ids: [groupId] },
+    })
+    expect(keep.status).toBe(200)
+    const row = await env.DB.prepare('SELECT monthly_fee FROM group_students WHERE group_id = ? AND student_id = ?')
+      .bind(groupId, created.id).first()
+    expect(row.monthly_fee).toBe(900_000)
+  })
+
   it('allows only owner and reception to reveal passwords and records reveal/change audit events', async () => {
     const owner = await loginOwner()
     const created = (await (await createStudent(owner.access_token, 'Maxfiy Parol')).json()).data
@@ -2302,6 +2351,100 @@ describe('batched bootstrap reads', () => {
     expect((await bootstrap(owner.access_token, { queries: { teachers: { table: 'teachers' } }, extra: true })).status).toBe(400)
     const many = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [`q${index}`, { table: 'teachers' }]))
     expect((await bootstrap(owner.access_token, { queries: many })).status).toBe(400)
+  })
+})
+
+describe('campus visits API', () => {
+  it('returns visit rows for staff and Mini App, 403 for student /api/db', async () => {
+    const owner = await loginOwner()
+    const staffResponse = await request('/api/staff', {
+      method: 'POST',
+      token: owner.access_token,
+      body: { name: `Visit Teacher ${crypto.randomUUID().slice(0, 8)}`, role: 'teacher', password: 'visit-teacher-123' },
+    })
+    expect(staffResponse.status).toBe(201)
+    const teacherCreated = (await staffResponse.json()).data
+    const teacher = (await (await request('/api/auth/login', {
+      method: 'POST',
+      body: { username: teacherCreated.username, password: 'visit-teacher-123' },
+    })).json()).session
+    const teacherId = teacher.user?.teacher_id || teacherCreated.teacher_id
+    expect(teacherId).toBeTruthy()
+    const groupId = crypto.randomUUID()
+    const ownStudent = crypto.randomUUID()
+    const otherStudent = crypto.randomUUID()
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO groups (id, name, teacher_id, monthly_fee, schedule) VALUES (?, ?, ?, ?, ?)')
+        .bind(groupId, 'Visit Group', teacherId, 0,
+          JSON.stringify([{ slotId: 'slot-visit', day: 1, startTime: '15:00', endTime: '16:30', teacherId }])),
+      env.DB.prepare('INSERT INTO students (id, name) VALUES (?, ?)').bind(ownStudent, 'Visit Own'),
+      env.DB.prepare('INSERT INTO students (id, name) VALUES (?, ?)').bind(otherStudent, 'Visit Other'),
+      env.DB.prepare('INSERT INTO group_students (group_id, student_id) VALUES (?, ?)').bind(groupId, ownStudent),
+      env.DB.prepare(`INSERT INTO campus_visits (id, student_id, date, checked_in_at, source)
+        VALUES (?, ?, '2026-11-28', '2026-11-28T14:31:01.000Z', 'hr')`).bind('visit-own', ownStudent),
+      env.DB.prepare(`INSERT INTO campus_visits (id, student_id, date, checked_in_at, source)
+        VALUES (?, ?, '2026-11-28', '2026-11-28T15:00:00.000Z', 'hr')`).bind('visit-other', otherStudent),
+    ])
+
+    const ownerSelect = await request('/api/db', {
+      method: 'POST',
+      token: owner.access_token,
+      body: { table: 'campus_visits', order: { column: 'date', ascending: false } },
+    })
+    expect(ownerSelect.status).toBe(200)
+    const ownerRows = (await ownerSelect.json()).data
+    expect(ownerRows.map((row) => row.id)).toEqual(expect.arrayContaining(['visit-other', 'visit-own']))
+
+    const bootstrap = await request('/api/bootstrap', {
+      method: 'POST',
+      token: owner.access_token,
+      body: { queries: { campusVisits: { table: 'campus_visits', order: { column: 'date', ascending: false }, all: true } } },
+    })
+    expect(bootstrap.status).toBe(200)
+    const boot = await bootstrap.json()
+    expect(boot.data.results.campusVisits.error).toBeNull()
+    expect(boot.data.results.campusVisits.data.map((row) => row.id)).toEqual(expect.arrayContaining(['visit-other', 'visit-own']))
+
+    const teacherSelect = await request('/api/db', {
+      method: 'POST',
+      token: teacher.access_token,
+      body: { table: 'campus_visits', order: { column: 'date', ascending: false } },
+    })
+    expect(teacherSelect.status).toBe(200)
+    const teacherVisitIds = (await teacherSelect.json()).data.map((row) => row.id)
+    expect(teacherVisitIds).toContain('visit-own')
+    expect(teacherVisitIds).not.toContain('visit-other')
+
+    const miniStudent = (await (await request('/api/students', {
+      method: 'POST',
+      token: owner.access_token,
+      body: { name: 'Visit Mini', password: 'visit-mini-1234', auto_username: true },
+    })).json()).data
+    await request('/api/bot/link', {
+      method: 'POST',
+      headers: { 'X-Bot-Secret': env.BOT_API_SECRET },
+      body: { chat_id: 424242, student_id: miniStudent.id },
+    })
+    await env.DB.prepare(`INSERT INTO campus_visits (id, student_id, date, checked_in_at, source)
+      VALUES (?, ?, '2026-11-28', '2026-11-28T14:31:01.000Z', 'hr')`)
+      .bind('visit-mini', miniStudent.id).run()
+    const telegramLogin = await request('/api/auth/telegram', {
+      method: 'POST',
+      body: { initData: await telegramInitData(424242) },
+    })
+    expect(telegramLogin.status).toBe(200)
+    const mini = await telegramLogin.json()
+    const studentDb = await request('/api/db', {
+      method: 'POST',
+      token: mini.session.access_token,
+      body: { table: 'campus_visits' },
+    })
+    expect(studentDb.status).toBe(403)
+    const miniOverview = await request('/api/miniapp/student/overview', { token: mini.session.access_token })
+    expect(miniOverview.status).toBe(200)
+    expect((await miniOverview.json()).data.campus_visits).toEqual([
+      expect.objectContaining({ id: 'visit-mini', student_id: miniStudent.id, date: '2026-11-28' }),
+    ])
   })
 })
 

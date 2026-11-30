@@ -5,7 +5,7 @@ import { translate } from '../i18n/runtime'
 import { normalizePhone, packParentPhones, parseParentPhones } from './phone'
 import { loginBaseFromName } from '../../shared/account-credentials.js'
 import { normalizeScheduleWeekdays } from '../../shared/schedule.js'
-import { groupFeeHistoryByGroup } from '../../shared/fees.js'
+import { groupFeeHistoryByGroup, parseNullableFee } from '../../shared/fees.js'
 
 function requireClient() {
   if (!cloudflare) throw new Error('Cloudflare Worker API is unavailable.')
@@ -132,7 +132,7 @@ function tashkentTodayValue() {
   }).format(new Date())
 }
 
-function mapStudent(row, groupIds = []) {
+function mapStudent(row, groupIds = [], groupFees = {}) {
   return {
     id: row.id,
     name: row.name,
@@ -145,6 +145,7 @@ function mapStudent(row, groupIds = []) {
     monthlyFee: 0,
     joinedAt: row.joined_at,
     groupIds,
+    groupFees,
   }
 }
 
@@ -272,11 +273,17 @@ function buildGroupsAndStudents(results, scheduleState) {
   const feeHistoryByGroup = groupFeeHistoryByGroup(feeHistoryRes.error ? [] : feeHistoryRes.data || [])
   const studentIdsByGroup = {}
   const groupIdsByStudent = {}
+  const groupFeesByStudent = {}
   for (const link of results.links.data || []) {
     if (!studentIdsByGroup[link.group_id]) studentIdsByGroup[link.group_id] = []
     studentIdsByGroup[link.group_id].push(link.student_id)
     if (!groupIdsByStudent[link.student_id]) groupIdsByStudent[link.student_id] = []
     groupIdsByStudent[link.student_id].push(link.group_id)
+    const override = parseNullableFee(link.monthly_fee)
+    if (override != null) {
+      if (!groupFeesByStudent[link.student_id]) groupFeesByStudent[link.student_id] = {}
+      groupFeesByStudent[link.student_id][link.group_id] = override
+    }
   }
   const scheduleByGroup = new Map((scheduleState?.groups || []).map((state) => [state.group_id, state]))
   const today = tashkentTodayValue()
@@ -300,7 +307,7 @@ function buildGroupsAndStudents(results, scheduleState) {
     }
   })
   const students = (results.students.data || []).map((s) => {
-    const student = mapStudent(s, groupIdsByStudent[s.id] || [])
+    const student = mapStudent(s, groupIdsByStudent[s.id] || [], groupFeesByStudent[s.id] || {})
     student.monthlyFee = studentMonthlyFee(student, groups)
     return student
   })
@@ -315,14 +322,14 @@ export async function loadTables(role = 'owner', scopeList = DATA_SCOPES) {
   const needsGroups = Boolean(queries.groups)
   const { results, schedule } = await fetchQueries(queries, needsGroups)
 
-  const firstError = Object.entries(results).find(([key, result]) => key !== 'feeHistory' && result.error)?.[1].error
+  const firstError = Object.entries(results).find(([key, result]) => !['feeHistory', 'campusVisits'].includes(key) && result.error)?.[1].error
   if (firstError) {
     const error = new Error(firstError.message || translate('domain.error.dataLoadFailed'))
     if (firstError.status) error.status = firstError.status
     throw error
   }
 
-  const rows = (key) => results[key]?.data || []
+  const rows = (key) => results[key]?.error ? [] : results[key]?.data || []
   const next = {}
   if (scopes.has('users')) next.users = rows('profiles').map(mapProfile)
   if (scopes.has('teachers')) next.teachers = rows('teachers').map(mapTeacher)
@@ -650,6 +657,21 @@ export async function addStudent(payload) {
     public_code: student.public_code,
     login: student.username,
   }, student.group_ids || payload.groupIds || [])
+}
+
+export async function updateStudentGroupFee(studentId, groupId, monthlyFee) {
+  const db = requireClient()
+  const override = monthlyFee == null || monthlyFee === ''
+    ? null
+    : Number(String(monthlyFee).replace(/\D/g, '')) || 0
+  if (override != null && (!Number.isFinite(override) || override < 0)) {
+    throw new Error(translate('domain.error.monthlyFeeInvalid'))
+  }
+  const { error } = await db.from('group_students')
+    .update({ monthly_fee: override })
+    .eq('group_id', groupId)
+    .eq('student_id', studentId)
+  if (error) throwDbError(error, 'domain.error.dataLoadFailed')
 }
 
 export async function updateStudent(id, updates) {

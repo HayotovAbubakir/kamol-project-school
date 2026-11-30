@@ -1,4 +1,4 @@
-import { Backpack, Banknote, Check, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, Trash2, Wallet, X } from 'lucide-react'
+import { Backpack, Banknote, Check, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, RotateCcw, Trash2, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import PhoneInput from '../../components/PhoneInput'
@@ -25,11 +25,12 @@ import { parseParentPhones, formatPhoneDisplay, isCompletePhone, isEmptyPhone, p
 import { changeStudentPassword, revealStudentPassword } from '../../lib/api'
 import { matchesSearch, studentSearchFields } from '../../lib/search'
 import { translate as tr } from '../../i18n/runtime'
-import { currentMonthYear, formatDate, formatMoney, formatPhone, formatTimeOfDay, joinDisplayName, joinPersonName, splitPersonName, todayISO } from '../../lib/utils'
+import { currentMonthYear, formatDate, formatMoney, formatPhone, formatTimeOfDay, joinDisplayName, joinPersonName, splitPersonName, todayISO, weekdayNameFromIso } from '../../lib/utils'
 import { loginBaseFromName } from '../../../shared/account-credentials.js'
 import FaceCapture from '../../components/face/FaceCapture.jsx'
 import FacePhotosPanel from '../../components/face/FacePhotosPanel.jsx'
 import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
+import { canAccessTable } from '../../../shared/role-permissions.js'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { faceApi } from '../../lib/faceApi.js'
 import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
@@ -54,7 +55,7 @@ const emptyForm = () => ({
 })
 
 export default function AdminStudents() {
-  const { data, addStudent, updateStudent, deleteStudent, addPayment, updatePayment, deletePayment } = useData()
+  const { data, addStudent, updateStudent, updateStudentGroupFee, deleteStudent, addPayment, updatePayment, deletePayment } = useData()
   const { user } = useAuth()
   const { confirm, alert } = useDialog()
   const { t } = useLanguage()
@@ -73,6 +74,8 @@ export default function AdminStudents() {
   const [paying, setPaying] = useState(false)
   const [addGroupId, setAddGroupId] = useState('')
   const [groupBusy, setGroupBusy] = useState(false)
+  const [feeDrafts, setFeeDrafts] = useState({})
+  const canEditGroupFee = canAccessTable(user?.role, 'group_students', 'update')
   const [search, setSearch] = useState('')
   const [revealedPassword, setRevealedPassword] = useState('')
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -189,6 +192,29 @@ export default function AdminStudents() {
     if (passwordTimer.current) window.clearTimeout(passwordTimer.current)
   }, [selected?.id])
 
+  const feeSyncKey = selected
+    ? `${selected.id}:${(selected.groupIds || []).map((id) => {
+      const group = data.groups.find((g) => g.id === id)
+      const override = selected.groupFees?.[id]
+      return `${id}:${override ?? group?.monthlyFee ?? 0}`
+    }).join('|')}`
+    : ''
+
+  useEffect(() => {
+    if (!selected) {
+      setFeeDrafts({})
+      return
+    }
+    const next = {}
+    for (const groupId of selected.groupIds || []) {
+      const group = data.groups.find((g) => g.id === groupId)
+      const override = selected.groupFees?.[groupId]
+      next[groupId] = override != null ? override : (Number(group?.monthlyFee) || 0)
+    }
+    setFeeDrafts(next)
+    // eslint-disable-next-line react-hooks/set-state-in-effect, react-hooks/exhaustive-deps -- faqat saqlangan narx/a’zolik o‘zgaganda
+  }, [feeSyncKey])
+
   useEffect(() => () => {
     if (passwordTimer.current) window.clearTimeout(passwordTimer.current)
   }, [])
@@ -228,6 +254,39 @@ export default function AdminStudents() {
       selected,
       (selected.groupIds || []).filter((id) => id !== groupId),
     )
+  }
+
+  const saveStudentGroupFee = async (group) => {
+    if (!selected || !group || groupBusy) return
+    const groupDefault = Number(group.monthlyFee) || 0
+    const hasOverride = selected.groupFees?.[group.id] != null
+    const current = hasOverride ? Number(selected.groupFees[group.id]) : groupDefault
+    const draft = Number(feeDrafts[group.id])
+    const amount = Number.isFinite(draft) && draft >= 0 ? draft : 0
+    const wantsOverride = amount !== groupDefault
+    if (wantsOverride && hasOverride && amount === current) return
+    if (!wantsOverride && !hasOverride) return
+    setGroupBusy(true)
+    try {
+      await updateStudentGroupFee(selected.id, group.id, wantsOverride ? amount : null)
+    } catch (err) {
+      await alert({ message: err.message || t('admin.error.saveFailed'), tone: 'danger' })
+    } finally {
+      setGroupBusy(false)
+    }
+  }
+
+  const resetStudentGroupFee = async (group) => {
+    if (!selected || !group || groupBusy) return
+    if (selected.groupFees?.[group.id] == null) return
+    setGroupBusy(true)
+    try {
+      await updateStudentGroupFee(selected.id, group.id, null)
+    } catch (err) {
+      await alert({ message: err.message || t('admin.error.saveFailed'), tone: 'danger' })
+    } finally {
+      setGroupBusy(false)
+    }
   }
 
   const toggleGroup = (groupId) => {
@@ -451,7 +510,7 @@ export default function AdminStudents() {
       .filter((row) => row.studentId === selected.id && String(row.date).startsWith(attendancePrefix))
       .sort((left, right) => String(right.date).localeCompare(String(left.date)))
     const monthVisits = (data.campusVisits || [])
-      .filter((row) => row.studentId === selected.id && String(row.date).startsWith(attendancePrefix))
+      .filter((row) => (row.studentId || row.student_id) === selected.id && String(row.date).startsWith(attendancePrefix))
       .sort((left, right) => String(right.date).localeCompare(String(left.date)))
     const joinYear = Number(String(selected.joinedAt || '').slice(0, 4)) || year
     const attendanceYearOptions = []
@@ -645,7 +704,11 @@ export default function AdminStudents() {
                   <li key={record.id}>
                     <div className="student-payment-main">
                       <strong>{formatDate(record.date)}</strong>
-                      <span>{group?.name || '—'}</span>
+                      <span>
+                        {weekdayNameFromIso(record.date)}
+                        {group?.name ? ` · ${group.name}` : ''}
+                        {(record.checkedInAt || record.checked_in_at) ? ` · ${formatTimeOfDay(record.checkedInAt || record.checked_in_at)}` : ''}
+                      </span>
                     </div>
                     <StatusBadge tone={tone}>
                       {ATTENDANCE_STATUS[record.status] ? t(ATTENDANCE_STATUS[record.status]) : record.status}
@@ -665,8 +728,8 @@ export default function AdminStudents() {
           {monthVisits.length ? (
             <ul className="student-payments">
               {monthVisits.map((record) => {
-                const arrived = formatTimeOfDay(record.checkedInAt)
-                const left = formatTimeOfDay(record.checkedOutAt)
+                const arrived = formatTimeOfDay(record.checkedInAt || record.checked_in_at)
+                const left = formatTimeOfDay(record.checkedOutAt || record.checked_out_at)
                 return (
                   <li key={record.id}>
                     <div className="student-payment-main">
@@ -689,25 +752,69 @@ export default function AdminStudents() {
           {groups.length === 0 ? (
             <span className="student-groups-empty">{t('admin.group.notAssigned')}</span>
           ) : (
-            <div className="student-groups-chips">
-              {groups.map((g) => (
-                <span key={g.id} className="student-group-tag">
-                  {g.name}
-                  <em>{formatMoney(g.monthlyFee || 0)}</em>
-                  <button
-                    type="button"
-                    className="student-group-remove"
-                    disabled={groupBusy}
-                    onClick={() => removeStudentFromGroup(g.id)}
-                    aria-label={t('admin.group.removeStudent')}
-                    title={t('admin.group.removeStudent')}
-                  >
-                    <X size={14} />
-                  </button>
-                </span>
-              ))}
-            </div>
+            <ul className="student-group-fee-list">
+              {groups.map((g) => {
+                const groupDefault = Number(g.monthlyFee) || 0
+                const hasOverride = selected.groupFees?.[g.id] != null
+                const draft = Number(feeDrafts[g.id])
+                const amount = Number.isFinite(draft) && draft >= 0 ? draft : 0
+                const dirty = hasOverride ? amount !== Number(selected.groupFees[g.id]) : amount !== groupDefault
+                return (
+                  <li key={g.id} className="student-group-fee-row">
+                    <div className="student-group-fee-head">
+                      <strong>{g.name}</strong>
+                      <button
+                        type="button"
+                        className="student-group-remove"
+                        disabled={groupBusy}
+                        onClick={() => removeStudentFromGroup(g.id)}
+                        aria-label={t('admin.group.removeStudent')}
+                        title={t('admin.group.removeStudent')}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <div className="student-group-fee-meta">
+                      <span>{t('admin.student.groupPrice')}: {formatMoney(groupDefault)}</span>
+                      {hasOverride ? (
+                        <span className="student-group-fee-custom">{t('admin.student.customFee')}</span>
+                      ) : null}
+                    </div>
+                    {canEditGroupFee ? (
+                      <div className="student-group-fee-edit">
+                        <MoneyInput
+                          value={feeDrafts[g.id] ?? (hasOverride ? selected.groupFees[g.id] : groupDefault)}
+                          onChange={(value) => setFeeDrafts((prev) => ({ ...prev, [g.id]: value }))}
+                          disabled={groupBusy}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={groupBusy || !dirty}
+                          onClick={() => saveStudentGroupFee(g)}
+                        >
+                          {t('common.save')}
+                        </button>
+                        {hasOverride ? (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={groupBusy}
+                            onClick={() => resetStudentGroupFee(g)}
+                          >
+                            <RotateCcw size={14} /> {t('admin.student.resetGroupFee')}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <p className="student-group-fee-amount">{formatMoney(hasOverride ? selected.groupFees[g.id] : groupDefault)}</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
           )}
+          <p className="student-groups-hint">{t('admin.student.feeFromGroups')}</p>
 
           {data.groups.length === 0 ? (
             <p className="student-groups-empty">{t('admin.student.openGroupFirst')}</p>

@@ -10,7 +10,7 @@ function arrivalTime(value) {
 }
 
 /** Davomat manbasi (Face ID / qo‘lda), kechikish daqiqasi va kelgan vaqt. */
-export default function AttendanceSourceTag({ record, labels }) {
+export default function AttendanceSourceTag({ record, labels, showTime = true }) {
   if (!record) return null
   const source = record.source || 'manual'
   const late = record.status === 'late' && Number(record.lateMinutes ?? record.late_minutes) > 0
@@ -22,7 +22,7 @@ export default function AttendanceSourceTag({ record, labels }) {
       {source === 'face' ? <ScanFace size={12} aria-hidden="true" /> : null}
       {faceLabel(labels, source === 'face' ? 'sourceFace' : 'sourceManual')}
       {late ? ` · ${late}` : ''}
-      {time ? ` · ${faceLabel(labels, 'arrivedAt', { time })}` : ''}
+      {showTime && time ? ` · ${faceLabel(labels, 'arrivedAt', { time })}` : ''}
     </span>
   )
 }

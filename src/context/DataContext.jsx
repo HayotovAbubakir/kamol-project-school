@@ -189,12 +189,36 @@ export function DataProvider({ children }) {
           const patch = Object.fromEntries(STUDENT_PATCH_FIELDS
             .filter((field) => updates[field] !== undefined)
             .map((field) => [field, updates[field]]))
-          const students = prev.students.map((item) => (item.id === id ? { ...item, ...patch } : item))
+          const students = prev.students.map((item) => {
+            if (item.id !== id) return item
+            const next = { ...item, ...patch }
+            if (updates.groupIds) {
+              const wanted = new Set(updates.groupIds)
+              next.groupFees = Object.fromEntries(
+                Object.entries(item.groupFees || {}).filter(([groupId]) => wanted.has(groupId)),
+              )
+            }
+            next.monthlyFee = studentMonthlyFee(next, prev.groups)
+            return next
+          })
           return {
             students,
             ...(updates.groupIds ? { groups: syncGroupMembers(prev.groups, id, updates.groupIds) } : {}),
           }
         })
+      },
+      async updateStudentGroupFee(studentId, groupId, monthlyFee) {
+        await run([...STUDENT_SCOPES, 'payments'], () => api.updateStudentGroupFee(studentId, groupId, monthlyFee), (prev) => ({
+          students: prev.students.map((item) => {
+            if (item.id !== studentId) return item
+            const groupFees = { ...(item.groupFees || {}) }
+            if (monthlyFee == null || monthlyFee === '') delete groupFees[groupId]
+            else groupFees[groupId] = Number(monthlyFee) || 0
+            const next = { ...item, groupFees }
+            next.monthlyFee = studentMonthlyFee(next, prev.groups)
+            return next
+          }),
+        }))
       },
       async deleteStudent(id) {
         await run([...STUDENT_SCOPES, 'payments', 'attendance'], () => api.deleteStudent(id), (prev) => ({
