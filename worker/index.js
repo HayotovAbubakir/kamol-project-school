@@ -1922,9 +1922,9 @@ async function validateStudentGroups(env, groupIds) {
  */
 async function deleteStudentRecord(env, student) {
   const accountId = student.auth_user_id || student.account_id || null
-  if (hrIntegrationEnabled(env) && student.hr_employee_id) {
+  if (hrIntegrationEnabled(env)) {
     try {
-      await removeStudentFromHr(env, student.hr_employee_id)
+      await removeStudentFromHr(env, student)
     } catch (error) {
       console.error('HR employee delete failed', student.id, error instanceof Error ? error.message : 'UnknownError')
     }

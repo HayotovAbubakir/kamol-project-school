@@ -48,16 +48,28 @@ async function postEmployeeCreate(env, session, body) {
   }, session)
 }
 
-async function hrFindEmployeeId(env, session, search) {
+export async function hrFindEmployeeId(env, session, search) {
   const term = String(search || '').trim()
   if (!term) return null
-  const data = await hrFetchAuth(env, '/api/employees/search-filter?page=1&limit=5', {
-    method: 'POST',
-    body: JSON.stringify({ search: term }),
-  }, session)
-  const rows = Array.isArray(data?.data) ? data.data : []
+  const rows = await hrSearchEmployees(env, session, term, { limit: 5 })
   const id = rows[0]?.employee_id
   return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null
+}
+
+export async function hrSearchEmployees(env, session, search, { page = 1, limit = 50 } = {}) {
+  const data = await hrFetchAuth(env, `/api/employees/search-filter?page=${page}&limit=${limit}`, {
+    method: 'POST',
+    body: JSON.stringify({ search: String(search || '').trim() }),
+  }, session)
+  return Array.isArray(data?.data) ? data.data : []
+}
+
+export async function hrListEmployeesPage(env, session, { page = 1, limit = 50 } = {}) {
+  const data = await hrFetchAuth(env, `/api/employees?page=${page}&limit=${limit}`, { method: 'GET' }, session)
+  return {
+    rows: Array.isArray(data?.data) ? data.data : [],
+    totalPage: Number(data?.total_page) || 1,
+  }
 }
 
 export async function hrUpdateEmployeePhoto(env, session, employeeId, fileUuid) {
@@ -89,6 +101,17 @@ function defaultGender(env) {
 }
 
 const EMP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const STUDENT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function kamolStudentDescription(studentId) {
+  return `Kamol School student ${studentId}`
+}
+
+export function studentIdFromHrDescription(description) {
+  const match = String(description || '').trim().match(/^Kamol School student ([0-9a-f-]{36})$/i)
+  const id = match?.[1]
+  return id && STUDENT_UUID.test(id) ? id : null
+}
 
 export function extractEmployeeId(data) {
   const pick = (value) => (typeof value === 'string' && EMP_UUID.test(value.trim()) ? value.trim() : null)
@@ -145,7 +168,7 @@ export async function hrCreateEmployeeForStudent(env, session, { student, login,
     employee_password: password,
     employee_img: fileUuid,
     employee_home_number: '-',
-    employee_description: `Kamol School student ${student.id}`,
+    employee_description: kamolStudentDescription(student.id),
     role_id: ids.roleId,
     workshift_id: ids.workshiftId,
     department_id: ids.departmentId,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractFileUuid } from '../worker/hr-yordamchi/files.js'
-import { extractEmployeeId, uniqueHrMainPhone } from '../worker/hr-yordamchi/employees.js'
-import { decideHrFaceAction } from '../worker/hr-yordamchi/student-sync.js'
+import { extractEmployeeId, studentIdFromHrDescription, uniqueHrMainPhone } from '../worker/hr-yordamchi/employees.js'
+import { appliedStudentIdFromIngestResult, decideHrFaceAction, orphanHrEmployeeIds } from '../worker/hr-yordamchi/student-sync.js'
 
 describe('HR helpers', () => {
   it('extractFileUuid', () => {
@@ -22,6 +22,21 @@ describe('HR helpers', () => {
     expect(decideHrFaceAction({ hrEmployeeId: 'emp-1', hasFrontPhoto: false })).toBe('delete')
     expect(decideHrFaceAction({ hrEmployeeId: null, hasFrontPhoto: true })).toBe('create')
     expect(decideHrFaceAction({ hrEmployeeId: null, hasFrontPhoto: false })).toBe('wait_photo')
+  })
+  it('deletes HR faces that belonged to a student removed from the site', () => {
+    const deletedStudent = '8f98293f-ab95-44d8-aeff-d1530f498a4b'
+    const liveStudent = 'e9407126-16e7-4a6b-821b-bbb2e6f40e59'
+    expect(studentIdFromHrDescription(`Kamol School student ${deletedStudent}`)).toBe(deletedStudent)
+    expect(appliedStudentIdFromIngestResult(`${deletedStudent}:present`)).toBe(deletedStudent)
+    expect(orphanHrEmployeeIds({
+      ingestRows: [
+        { employee_id: '411b6e54-192c-44d8-a8ac-4a46cb01d615', result: `${deletedStudent}:present` },
+        { employee_id: '9e702b0d-7080-4ae4-8eb0-0627aab599e6', result: 'unknown_employee' },
+        { employee_id: 'live-emp', result: `${liveStudent}:present` },
+      ],
+      liveStudentIds: new Set([liveStudent]),
+      liveEmployeeIds: new Set(['live-emp']),
+    })).toEqual(['411b6e54-192c-44d8-a8ac-4a46cb01d615'])
   })
   it('uniqueHrMainPhone', () => {
     const a = uniqueHrMainPhone('a1b2c3d4-e5f6-7890-abcd-ef1234567890')

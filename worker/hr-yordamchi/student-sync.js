@@ -1,10 +1,36 @@
 import { hrLogin, hrReadableError, HrApiError } from './client.js'
 import { hrConfigIds } from './config.js'
 import { hrGetUploadPresignedId, hrUploadJpeg } from './files.js'
-import { hrCreateEmployeeForStudent, hrDeleteEmployee, hrUpdateEmployeePhoto } from './employees.js'
+import {
+  hrCreateEmployeeForStudent,
+  hrDeleteEmployee,
+  hrFindEmployeeId,
+  hrListEmployeesPage,
+  hrSearchEmployees,
+  hrUpdateEmployeePhoto,
+  kamolStudentDescription,
+  studentIdFromHrDescription,
+} from './employees.js'
 
 const MAX_ATTEMPTS = 8
 const RETRY_MS = 5 * 60 * 1000
+const ORPHAN_DELETE_LIMIT = 8
+const INGEST_STUDENT_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):/i
+
+export function appliedStudentIdFromIngestResult(result) {
+  return String(result || '').match(INGEST_STUDENT_RE)?.[1] || null
+}
+
+export function orphanHrEmployeeIds({ ingestRows, liveStudentIds, liveEmployeeIds }) {
+  const orphans = new Set()
+  for (const row of ingestRows || []) {
+    const employeeId = row?.employee_id
+    if (!employeeId || liveEmployeeIds.has(employeeId)) continue
+    const studentId = appliedStudentIdFromIngestResult(row.result)
+    if (studentId && !liveStudentIds.has(studentId)) orphans.add(employeeId)
+  }
+  return [...orphans]
+}
 
 export async function enqueueHrStudentJob(env, studentId, { reason = 'create' } = {}) {
   const status = reason === 'photo' ? 'pending' : 'pending_photo'
@@ -68,10 +94,111 @@ export async function runHrStudentSyncJobs(env) {
   return { processed }
 }
 
-export async function removeStudentFromHr(env, hrEmployeeId) {
-  if (!hrEmployeeId) return
+export async function removeStudentFromHr(env, studentOrEmployeeId) {
+  const student = typeof studentOrEmployeeId === 'string'
+    ? { hr_employee_id: studentOrEmployeeId }
+    : (studentOrEmployeeId || {})
+  const ids = await collectStudentHrEmployeeIds(env, student)
   const session = await hrLogin(env)
-  await hrDeleteEmployee(env, session, hrEmployeeId)
+  for (const term of [student.id && kamolStudentDescription(student.id), student.login, student.account_username].filter(Boolean)) {
+    const found = await hrFindEmployeeId(env, session, term)
+    if (found && !ids.includes(found)) ids.push(found)
+  }
+  if (!ids.length) return
+  await rememberHrEmployeeDeletes(env, ids, student.id || student.name || '')
+  for (const employeeId of ids) {
+    await hrDeleteEmployee(env, session, employeeId)
+    await forgetHrEmployeeDelete(env, employeeId)
+  }
+}
+
+export async function runHrOrphanCleanup(env) {
+  const liveStudentIds = new Set(
+    ((await env.DB.prepare('SELECT id FROM students').all()).results || []).map((row) => row.id),
+  )
+  const liveEmployeeIds = new Set(
+    ((await env.DB.prepare('SELECT hr_employee_id FROM students WHERE hr_employee_id IS NOT NULL').all()).results || [])
+      .map((row) => row.hr_employee_id)
+      .filter(Boolean),
+  )
+  const ingestRows = (await env.DB.prepare(
+    `SELECT DISTINCT employee_id, result FROM hr_attendance_ingest WHERE result LIKE '%:%'`,
+  ).all()).results || []
+  const tombstones = (await env.DB.prepare(
+    `SELECT key FROM hr_sync_state WHERE key LIKE 'hr_delete:%'`,
+  ).all()).results || []
+
+  const ids = new Set(orphanHrEmployeeIds({ ingestRows, liveStudentIds, liveEmployeeIds }))
+  for (const row of tombstones) {
+    const employeeId = String(row.key || '').slice('hr_delete:'.length)
+    if (employeeId && !liveEmployeeIds.has(employeeId)) ids.add(employeeId)
+  }
+
+  const session = await hrLogin(env)
+  await collectTaggedOrphanEmployees(env, session, ids, liveStudentIds, liveEmployeeIds)
+
+  let deleted = 0
+  for (const employeeId of ids) {
+    if (deleted >= ORPHAN_DELETE_LIMIT) break
+    await hrDeleteEmployee(env, session, employeeId)
+    await forgetHrEmployeeDelete(env, employeeId)
+    deleted += 1
+  }
+  return { scanned: ids.size, deleted }
+}
+
+async function collectTaggedOrphanEmployees(env, session, ids, liveStudentIds, liveEmployeeIds) {
+  const consider = (row) => {
+    const employeeId = row?.employee_id
+    if (!employeeId || liveEmployeeIds.has(employeeId) || row?.employee_is_admin) return
+    const tagged = studentIdFromHrDescription(row.employee_description || row.description)
+    if (tagged && !liveStudentIds.has(tagged)) ids.add(employeeId)
+  }
+  try {
+    for (const row of await hrSearchEmployees(env, session, 'Kamol School student', { limit: 50 })) consider(row)
+  } catch (error) {
+    console.error('HR orphan search failed', error instanceof Error ? error.name : 'UnknownError')
+  }
+  try {
+    let page = 1
+    let totalPage = 1
+    do {
+      const listed = await hrListEmployeesPage(env, session, { page, limit: 50 })
+      totalPage = listed.totalPage
+      for (const row of listed.rows) consider(row)
+      page += 1
+    } while (page <= totalPage && page <= 6)
+  } catch (error) {
+    console.error('HR orphan list failed', error instanceof Error ? error.name : 'UnknownError')
+  }
+}
+
+async function collectStudentHrEmployeeIds(env, student) {
+  const ids = new Set()
+  if (student.hr_employee_id) ids.add(student.hr_employee_id)
+  if (student.id) {
+    const extra = await env.DB.prepare(
+      `SELECT DISTINCT employee_id FROM hr_attendance_ingest WHERE result LIKE ?`,
+    ).bind(`${student.id}:%`).all()
+    for (const row of extra.results || []) {
+      if (row.employee_id) ids.add(row.employee_id)
+    }
+  }
+  return [...ids]
+}
+
+async function rememberHrEmployeeDeletes(env, employeeIds, note) {
+  const now = new Date().toISOString()
+  const statements = employeeIds.filter(Boolean).map((employeeId) => env.DB.prepare(
+    `INSERT INTO hr_sync_state (key, value, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  ).bind(`hr_delete:${employeeId}`, String(note || '').slice(0, 200), now))
+  if (statements.length) await env.DB.batch(statements)
+}
+
+async function forgetHrEmployeeDelete(env, employeeId) {
+  if (!employeeId) return
+  await env.DB.prepare('DELETE FROM hr_sync_state WHERE key = ?').bind(`hr_delete:${employeeId}`).run()
 }
 
 async function syncStudentHrFace(env, job) {
