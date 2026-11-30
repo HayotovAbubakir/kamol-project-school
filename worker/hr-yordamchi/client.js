@@ -120,8 +120,10 @@ async function hrFetchRaw(env, path, { method = 'GET', body, token, skipAuth = f
 }
 
 async function readJson(response) {
+  const text = await response.text()
+  if (!String(text || '').trim()) return null
   try {
-    return await response.json()
+    return JSON.parse(text)
   } catch {
     throw new HrApiError('HR javobi JSON emas.')
   }

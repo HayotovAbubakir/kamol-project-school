@@ -431,6 +431,13 @@ export async function handleFaceStaffRoutes(request, env, profile, pathname) {
     await env.DB.prepare('DELETE FROM student_faces WHERE id = ?').bind(photo.id).run()
     await env.FILES?.delete(photo.r2_key)
     await queueFaceSync(env, studentId)
+    if (hrIntegrationEnabled(env)) {
+      try {
+        await enqueueHrStudentJob(env, studentId, { reason: 'photo' })
+      } catch (error) {
+        console.error('HR student job enqueue failed', error instanceof Error ? error.name : 'UnknownError')
+      }
+    }
     return json({ data: await studentFaceDetails(env, studentId, origin) })
   }
 

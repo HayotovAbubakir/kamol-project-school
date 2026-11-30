@@ -13,7 +13,7 @@ import {
   handleFacePhoto,
   handleFaceStaffRoutes,
 } from './face-id.js'
-import { enqueueHrStudentJob, hrIntegrationEnabled, runHrScheduledTasks } from './hr-yordamchi/index.js'
+import { enqueueHrStudentJob, hrIntegrationEnabled, removeStudentFromHr, runHrScheduledTasks } from './hr-yordamchi/index.js'
 import { canAccessEndpoint, canAccessTable as roleCanAccessTable } from '../shared/role-permissions.js'
 import { isValidLogin, loginBaseFromName } from '../shared/account-credentials.js'
 import { isTelegramWebView, shouldOpenMiniAppFromWebsite, telegramMiniAppUrl } from '../shared/telegram-webapp-url.js'
@@ -1922,6 +1922,13 @@ async function validateStudentGroups(env, groupIds) {
  */
 async function deleteStudentRecord(env, student) {
   const accountId = student.auth_user_id || student.account_id || null
+  if (hrIntegrationEnabled(env) && student.hr_employee_id) {
+    try {
+      await removeStudentFromHr(env, student.hr_employee_id)
+    } catch (error) {
+      console.error('HR employee delete failed', student.id, error instanceof Error ? error.message : 'UnknownError')
+    }
+  }
   await forgetStudentFaces(env, student.id)
   await env.DB.batch([
     env.DB.prepare('UPDATE payments SET student_name = ? WHERE student_id = ?').bind(student.name, student.id),

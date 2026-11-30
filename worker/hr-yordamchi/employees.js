@@ -60,11 +60,23 @@ async function hrFindEmployeeId(env, session, search) {
   return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id) ? id : null
 }
 
-async function hrUpdateEmployeePhoto(env, session, employeeId, fileUuid) {
+export async function hrUpdateEmployeePhoto(env, session, employeeId, fileUuid) {
   await hrFetchAuth(env, `/api/employees/update/${encodeURIComponent(employeeId)}`, {
     method: 'PATCH',
     body: JSON.stringify({ employee_img: fileUuid }),
   }, session)
+}
+
+export async function hrDeleteEmployee(env, session, employeeId) {
+  if (!employeeId) return
+  try {
+    await hrFetchAuth(env, `/api/employees/delete/${encodeURIComponent(employeeId)}`, {
+      method: 'DELETE',
+    }, session)
+  } catch (error) {
+    if (error instanceof HrApiError && (error.status === 404 || error.status === 410)) return
+    throw error
+  }
 }
 
 function defaultBirthDate(env) {
