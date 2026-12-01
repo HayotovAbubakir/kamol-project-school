@@ -16,6 +16,7 @@ import {
 import { enqueueHrStudentJob, hrIntegrationEnabled, removeStudentFromHr, runHrScheduledTasks } from './hr-yordamchi/index.js'
 import { canAccessEndpoint, canAccessTable as roleCanAccessTable } from '../shared/role-permissions.js'
 import { isValidLogin, loginBaseFromName } from '../shared/account-credentials.js'
+import { publicOrigin } from '../shared/public-origin.js'
 import { isTelegramWebView, shouldOpenMiniAppFromWebsite, telegramMiniAppUrl } from '../shared/telegram-webapp-url.js'
 import {
   findDateScheduleConflict,
@@ -102,7 +103,7 @@ function json(data, status = 200) {
 async function sendMonthlyFeeReminders(env) {
   if (!env.TELEGRAM_BOT_TOKEN) return
   try {
-    const bot = await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
+    const bot = await getWorkerBot(env)
     await sendFeeReminders(env, {
       deliver: (chatId, text) => deliverTelegram(bot, chatId, text, { throwTransient: true }),
     })
@@ -820,7 +821,16 @@ function createWorkerBotDb(env, origin) {
   }
 }
 
+function siteOrigin(env, request) {
+  let fallback = ''
+  try {
+    if (request?.url) fallback = new URL(request.url).origin
+  } catch { /* ignore */ }
+  return publicOrigin(env, fallback)
+}
+
 async function getWorkerBot(env, origin) {
+  origin = publicOrigin(env, origin)
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error('Telegram bot is not configured.')
   let bot = botInstances.get(env)
   if (!bot) {
@@ -893,7 +903,7 @@ async function handleTelegramWebhook(request, env) {
     return fail('Telegram update payload is invalid.', 400)
   }
   try {
-    const bot = await getWorkerBot(env, new URL(request.url).origin)
+    const bot = await getWorkerBot(env, siteOrigin(env, request))
     await bot.handleUpdate(update)
   } catch (error) {
     console.error('Telegram webhook failed', {
@@ -917,7 +927,7 @@ async function processBotEvents(env) {
   const rows = await env.DB.prepare('SELECT id, table_name, row_data FROM bot_events WHERE id > ? ORDER BY id LIMIT 100')
     .bind(cursor.last_event_id).all()
   if (!rows.results?.length) return
-  const bot = await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
+  const bot = await getWorkerBot(env)
   for (const event of rows.results) {
     const row = JSON.parse(event.row_data)
     if (row.student_id && ['attendance', 'payments'].includes(event.table_name)) {
@@ -995,7 +1005,7 @@ export async function expireHomeworkDrafts(env) {
           env.DB.prepare('SELECT chat_id FROM telegram_links WHERE student_id = ?').bind(submission.student_id).all(),
           env.DB.prepare('SELECT title FROM homework WHERE id = ?').bind(submission.homework_id).first(),
         ])
-        const bot = await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
+        const bot = await getWorkerBot(env)
         for (const { chat_id: chatId } of chats.results || []) {
           await env.DB.prepare('DELETE FROM bot_pending_homework WHERE chat_id = ? AND homework_id = ?')
             .bind(chatId, submission.homework_id).run()
@@ -2436,7 +2446,7 @@ function databaseErrorStatus(error) {
 async function selectForResponse(request, env, profile, service, body, options) {
   const rows = await selectRows(env, profile, body, service, options)
   if (['homework', 'homework_submissions'].includes(body.table)) {
-    const origin = new URL(request.url).origin
+    const origin = siteOrigin(env, request)
     await Promise.all(rows.map(async (row) => {
       if (row?.file_url) row.file_url = await refreshFileUrl(env, origin, row.file_url)
     }))
@@ -2738,8 +2748,8 @@ async function notifyTeacherOfSubmission(env, submission, submittedAt) {
     const fileRows = files.results || []
     const proof = fileRows.find((file) => file.kind === 'voice' || file.kind === 'video_note')
     const attachmentRows = fileRows.filter((file) => file.kind === 'attachment')
-    const bot = await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
-    const appUrl = new URL(telegramMiniAppUrl(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost'))
+    const bot = await getWorkerBot(env)
+    const appUrl = new URL(telegramMiniAppUrl(env))
     appUrl.searchParams.set('review', submission.id)
     const text = buildHomeworkNotificationText({
       studentName: student?.name,
@@ -2812,7 +2822,7 @@ async function getStudentMiniAppOverview(request, env, profile) {
         created_at: row.created_at,
         files: await Promise.all((files.results || []).map(async (file) => ({
           ...file,
-          download_url: await signFileUrl(env, new URL(request.url).origin, file.r2_key),
+          download_url: await signFileUrl(env, siteOrigin(env, request), file.r2_key),
         }))),
       }
     }
@@ -2822,7 +2832,7 @@ async function getStudentMiniAppOverview(request, env, profile) {
       teacher_id: row.teacher_id,
       title: row.title,
       description: row.description,
-      file_url: row.file_url ? await refreshFileUrl(env, new URL(request.url).origin, row.file_url) : null,
+      file_url: row.file_url ? await refreshFileUrl(env, siteOrigin(env, request), row.file_url) : null,
       due_at: row.due_at,
       groups: { name: row.group_name },
       submission,
@@ -2900,7 +2910,7 @@ async function handleHomeworkRoutes(request, env, profile, pathname) {
         ...submission,
         files: await Promise.all((files.results || []).map(async (file) => ({
           ...file,
-          download_url: await signFileUrl(env, new URL(request.url).origin, file.r2_key),
+          download_url: await signFileUrl(env, siteOrigin(env, request), file.r2_key),
         }))),
       }
     }))
@@ -2975,7 +2985,7 @@ async function handleHomeworkRoutes(request, env, profile, pathname) {
         ...submission,
         files: await Promise.all((files.results || []).map(async (file) => ({
           ...file,
-          download_url: await signFileUrl(env, new URL(request.url).origin, file.r2_key),
+          download_url: await signFileUrl(env, siteOrigin(env, request), file.r2_key),
         }))),
       }
     }))
@@ -3004,7 +3014,7 @@ async function handleHomeworkRoutes(request, env, profile, pathname) {
           WHERE submission_id = ? ORDER BY created_at, id`).bind(submission.id).all()
         const safeFiles = await Promise.all((files.results || []).map(async (file) => ({
           ...file,
-          download_url: await signFileUrl(env, new URL(request.url).origin, file.r2_key),
+          download_url: await signFileUrl(env, siteOrigin(env, request), file.r2_key),
         })))
         submissions.push({ ...submission, homework_title: homework.title, group_id: homework.group_id, files: safeFiles })
       }
@@ -3130,7 +3140,7 @@ async function createQuestion(request, env, profile) {
   }
   await env.DB.prepare(`INSERT INTO question_messages (id, ticket_id, actor_id, actor_role, body, file_key)
     VALUES (?, ?, ?, 'student', ?, ?)`).bind(crypto.randomUUID(), ticketId, profile.id, text, fileKey).run()
-  const notificationFailed = await notifyQuestionReceivers(env, new URL(request.url).origin, profile.student_id, text)
+  const notificationFailed = await notifyQuestionReceivers(env, siteOrigin(env, request), profile.student_id, text)
   return json({ data: { id: ticketId, notification_failed: notificationFailed } }, 201)
 }
 
@@ -3184,7 +3194,7 @@ async function handleQuestions(request, env, profile, pathname) {
         ...ticket,
         messages: await Promise.all((messages.results || []).map(async (message) => ({
           ...message,
-          file_url: message.file_key ? await signFileUrl(env, new URL(request.url).origin, message.file_key) : null,
+          file_url: message.file_key ? await signFileUrl(env, siteOrigin(env, request), message.file_key) : null,
         }))),
       }
     }))
@@ -3227,7 +3237,7 @@ async function handleQuestions(request, env, profile, pathname) {
     .bind(ticket.student_id).all()
   let deliveryFailed
   try {
-    const bot = await getWorkerBot(env, new URL(request.url).origin)
+    const bot = await getWorkerBot(env, siteOrigin(env, request))
     const results = []
     for (const chat of chats.results || []) {
       results.push(await deliverTelegram(bot, chat.chat_id, `Maktab javobi:\n${parsed.data.text}`))
@@ -3425,7 +3435,7 @@ async function handleBot(request, env, pathname) {
       .bind(ticketId, link.student_id).run()
     await env.DB.prepare(`INSERT INTO question_messages (id, ticket_id, actor_role, body, file_key)
       VALUES (?, ?, 'student', ?, ?)`).bind(crypto.randomUUID(), ticketId, parsed.data.text, fileKey).run()
-    const notificationFailed = await notifyQuestionReceivers(env, new URL(request.url).origin, link.student_id, parsed.data.text)
+    const notificationFailed = await notifyQuestionReceivers(env, siteOrigin(env, request), link.student_id, parsed.data.text)
     return json({ data: { id: ticketId, notification_failed: notificationFailed } }, 201)
   }
   if (pathname === '/api/bot/pending-homework') {
@@ -3488,7 +3498,7 @@ async function handleBot(request, env, pathname) {
     if (!validFileBytes(bytes, file.type)) return fail('File content does not match its type.', 415)
     const key = `homework/${crypto.randomUUID()}-${filename}`
     await env.FILES.put(key, bytes, { httpMetadata: { contentType: file.type } })
-    return json({ key, url: await signFileUrl(env, new URL(request.url).origin, key) })
+    return json({ key, url: await signFileUrl(env, siteOrigin(env, request), key) })
   }
   return fail('Bot route not found.', 404)
 }
@@ -4361,7 +4371,7 @@ async function processScheduleNotificationOutbox(env) {
     try {
       if (item.channel === 'telegram') {
         if (!env.TELEGRAM_BOT_TOKEN) throw Object.assign(new Error('Telegram bot sozlanmagan.'), { retryable: false })
-        bot ||= await getWorkerBot(env, env.TELEGRAM_WEBAPP_URL ? new URL(env.TELEGRAM_WEBAPP_URL).origin : 'https://localhost')
+        bot ||= await getWorkerBot(env)
         await bot.api.sendMessage(item.telegram_id, item.message)
       }
       await env.DB.prepare(`UPDATE schedule_notification_outbox
@@ -4573,7 +4583,7 @@ function secureResponse(response, origin) {
 export default {
   async fetch(request, env) {
     const requestOrigin = request.headers.get('Origin')
-    const configuredOrigin = env.ALLOWED_ORIGIN ? new URL(env.ALLOWED_ORIGIN).origin : new URL(request.url).origin
+    const configuredOrigin = siteOrigin(env, request)
     if (requestOrigin && requestOrigin !== configuredOrigin) {
       return secureResponse(fail('Origin not allowed.', 403))
     }

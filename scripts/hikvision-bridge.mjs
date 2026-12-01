@@ -9,7 +9,7 @@
  *
  * Sozlash (env yoki JSON fayl: `node scripts/hikvision-bridge.mjs --config bridge.json`):
  *   HIK_HOST=192.168.1.64  HIK_USER=admin  HIK_PASSWORD=...  [HIK_PROTOCOL=http]
- *   WORKER_URL=https://kamol.example.com  DEVICE_TOKEN=kfd_...
+ *   WORKER_URL=https://school.kamolproject.com  DEVICE_TOKEN=kfd_...
  *   [POLL_SECONDS=10] [STATE_FILE=.hikvision-bridge-state.json] [FD_LIB_ID=1] [HIK_TZ_OFFSET=+05:00]
  * Buyruqlar: `--check` (ulanishni tekshirish), `--once` (bitta sikl).
  */

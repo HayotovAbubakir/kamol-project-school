@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { publicOrigin } from '../shared/public-origin.js'
 
 const localSecretsPath = resolve(import.meta.dirname, '..', '.env.owner-seed')
 try {
@@ -18,7 +19,7 @@ function required(name) {
   return value
 }
 
-const apiUrl = required('CLOUDFLARE_API_URL').replace(/\/+$/, '')
+const apiUrl = publicOrigin(process.env)
 const secret = required('OWNER_SEED_SECRET')
 const password = required('OWNER_SEED_PASSWORD')
 const username = String(process.env.OWNER_USERNAME || 'owner').trim()

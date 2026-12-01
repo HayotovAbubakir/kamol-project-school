@@ -1,3 +1,5 @@
+import { publicOrigin } from '../shared/public-origin.js'
+
 function requiredEnv(name, aliases = []) {
   for (const key of [name, ...aliases]) {
     const value = String(process.env[key] || '').trim().replace(/^['"]|['"]$/g, '')
@@ -64,8 +66,7 @@ class BotQuery {
 }
 
 export function createDb() {
-  const rawUrl = requiredEnv('CLOUDFLARE_API_URL')
-  const url = rawUrl.startsWith('http') ? new URL(rawUrl).origin : ''
+  const url = publicOrigin(process.env)
   if (!url || !url.startsWith('https://')) throw new Error('CLOUDFLARE_API_URL must be a public HTTPS Worker URL.')
   return {
     url,

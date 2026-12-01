@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { publicOrigin } from '../shared/public-origin.js'
 
 const root = resolve(import.meta.dirname, '..')
 try {
@@ -17,9 +18,9 @@ try {
   if (error.code !== 'ENOENT') throw error
 }
 
-const url = String(process.env.CLOUDFLARE_API_URL || '').replace(/\/+$/, '')
+const url = publicOrigin(process.env)
 const secret = String(process.env.BOT_API_SECRET || '')
-if (!url || !secret) throw new Error('CLOUDFLARE_API_URL va BOT_API_SECRET .env faylida bo‘lishi kerak.')
+if (!secret) throw new Error('BOT_API_SECRET .env faylida bo‘lishi kerak.')
 
 const health = await fetch(`${url}/api/health`)
 if (!health.ok) throw new Error(`Cloudflare Worker health check HTTP ${health.status}.`)

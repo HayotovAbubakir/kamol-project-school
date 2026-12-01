@@ -129,7 +129,11 @@ jobs:
           put_secret STUDENT_PASSWORD_KEY "$STUDENT_PASSWORD_KEY"
           put_secret TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
           put_secret TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
-          put_secret TELEGRAM_WEBAPP_URL "${CLOUDFLARE_API_URL%/}/miniapp.html"
+          PUBLIC_URL="https://school.kamolproject.com"
+          if [[ "$CLOUDFLARE_API_URL" == https://* && "$CLOUDFLARE_API_URL" != *workers.dev* ]]; then
+            PUBLIC_URL="${CLOUDFLARE_API_URL%/}"
+          fi
+          put_secret TELEGRAM_WEBAPP_URL "${PUBLIC_URL}/miniapp.html"
 
       - name: Deploy Worker
         if: steps.cloudflare.outputs.enabled == 'true'
@@ -144,6 +148,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          ALLOWED_ORIGIN: https://school.kamolproject.com
+          TELEGRAM_WEBAPP_URL: https://school.kamolproject.com/miniapp.html
           CLOUDFLARE_API_URL: ${{ secrets.CLOUDFLARE_API_URL }}
 
       - name: Verify live Worker responds with HTTP 200
@@ -152,8 +158,12 @@ jobs:
         env:
           CLOUDFLARE_API_URL: ${{ secrets.CLOUDFLARE_API_URL }}
         run: |
+          PUBLIC_URL="https://school.kamolproject.com"
+          if [[ "$CLOUDFLARE_API_URL" == https://* && "$CLOUDFLARE_API_URL" != *workers.dev* ]]; then
+            PUBLIC_URL="${CLOUDFLARE_API_URL%/}"
+          fi
           for attempt in {1..10}; do
-            status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$CLOUDFLARE_API_URL/api/health" || true)
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$PUBLIC_URL/api/health" || true)
             if [[ "$status" == "200" ]]; then
               echo "Live API health check passed."
               exit 0

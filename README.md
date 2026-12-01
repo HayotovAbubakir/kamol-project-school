@@ -45,7 +45,7 @@ GitHub repository’dagi **Settings → Secrets and variables → Actions** bo�
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | Worker deploy hamda D1/R2 sozlamalari |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account ID |
-| `CLOUDFLARE_API_URL` | Deploy qilingan Worker’ning HTTPS manzili |
+| `CLOUDFLARE_API_URL` | `https://school.kamolproject.com` |
 | `AUTH_SECRET` | Sessiya tokeniga imzo qo‘yish |
 | `BOT_API_SECRET` | Bot va Worker o‘rtasidagi API |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot tokeni |
@@ -79,13 +79,13 @@ Yuzni terminalning o‘zi taniydi; Worker faqat o‘quvchi rasmlarini terminalga
 
 ```sh
 HIK_HOST=192.168.1.64 HIK_USER=admin HIK_PASSWORD=... \
-WORKER_URL=https://<worker-domeni> DEVICE_TOKEN=kfd_... \
+WORKER_URL=https://school.kamolproject.com DEVICE_TOKEN=kfd_... \
 node scripts/hikvision-bridge.mjs --check   # ulanishni tekshirish
 node scripts/hikvision-bridge.mjs           # doimiy ishlash
 ```
 
 Ko‘prik rasmlarni terminalga yuklaydi (`UserInfo` + `FDLib`) va har `POLL_SECONDS` (standart 10) soniyada `AcsEvent` hodisalarini Worker’ga yuboradi. Sozlamalarni `--config bridge.json` fayli orqali ham berish mumkin.
 
-Muqobil (kompyutersiz) yo‘l — terminalning “HTTP Listening” funksiyasi: Network → Advanced → HTTP Listening manziliga `https://<worker-domeni>/api/face/device/events?token=kfd_...` ni yozing. Bu holatda skanlar to‘g‘ridan-to‘g‘ri keladi, lekin rasmlarni terminalga yuborish uchun baribir ko‘prikni vaqti-vaqti bilan (`--once`) ishga tushirish kerak.
+Muqobil (kompyutersiz) yo‘l — terminalning “HTTP Listening” funksiyasi: Network → Advanced → HTTP Listening manziliga `https://school.kamolproject.com/api/face/device/events?token=kfd_...` ni yozing. Bu holatda skanlar to‘g‘ridan-to‘g‘ri keladi, lekin rasmlarni terminalga yuborish uchun baribir ko‘prikni vaqti-vaqti bilan (`--once`) ishga tushirish kerak.
 
 Qoida: dars boshlanishigacha (60 daqiqa oldindan ham) skan — “Keldi”; keyin — “Kechikdi” (daqiqasi bilan); dars tugaganidan 5 daqiqa o‘tib skan bo‘lmasa — “Kelmagan”. Kechikish va kelmaslik haqida o‘quvchi va ota-onaga Telegram xabari boradi. O‘qituvchining qo‘lda belgilashi zaxira usul; Face ID yozuvini faqat tasdiqlab o‘zgartirish mumkin.
