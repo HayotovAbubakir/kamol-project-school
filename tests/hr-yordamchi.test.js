@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { extractFileUuid } from '../worker/hr-yordamchi/files.js'
-import { extractEmployeeId, studentIdFromHrDescription, uniqueHrMainPhone } from '../worker/hr-yordamchi/employees.js'
+import { extractEmployeeId, hrContactPhone, isHrPhonePatternError, studentIdFromHrDescription, uniqueHrMainPhone } from '../worker/hr-yordamchi/employees.js'
 import { appliedStudentIdFromIngestResult, decideHrFaceAction, orphanHrEmployeeIds } from '../worker/hr-yordamchi/student-sync.js'
 
 describe('HR helpers', () => {
@@ -42,6 +42,11 @@ describe('HR helpers', () => {
     const a = uniqueHrMainPhone('a1b2c3d4-e5f6-7890-abcd-ef1234567890')
     const b = uniqueHrMainPhone('a1b2c3d4-e5f6-7890-abcd-ef1234567890')
     expect(a).toBe(b)
-    expect(a).toMatch(/^998[38259017][012345789]\d{7}$/)
+    expect(a).toMatch(/^99890\d{7}$/)
+    expect(hrContactPhone('+998 97 123 45 67')).toBe('998971234567')
+    expect(hrContactPhone('+998 33 111 22 33')).toBe('998331112233')
+    expect(hrContactPhone('+998 88 700 00 01')).toBe('998887000001')
+    expect(hrContactPhone('')).toBe('null')
+    expect(isHrPhonePatternError({ message: 'employee_optional_phone_number: Value does not match the required pattern' })).toBe(true)
   })
 })

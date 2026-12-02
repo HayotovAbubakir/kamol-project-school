@@ -9,9 +9,6 @@ function splitName(full) {
   return { firstName: parts[0], lastName: parts.slice(1).join(' ') }
 }
 
-/** HR create: 998 + operator (90, 91, 93…) + 7 raqam, yoki "null". */
-const HR_PHONE = /^998[38259017][012345789]\d{7}$/
-
 function phoneDigits(phone) {
   const digits = String(phone || '').replace(/\D/g, '')
   if (digits.length === 9) return `998${digits}`
@@ -19,12 +16,18 @@ function phoneDigits(phone) {
   return digits || ''
 }
 
-function hrOptionalPhone(phone) {
+/** O‘quvchi raqami: 998 dan keyin har qanday 2 xonali kod. HR rad etsa "null". */
+export function hrContactPhone(phone) {
   const digits = phoneDigits(phone)
-  return HR_PHONE.test(digits) ? digits : 'null'
+  return /^998\d{9}$/.test(digits) ? digits : 'null'
 }
 
-/** HR da main telefon noyob va operator kodiga mos bo‘lishi kerak. */
+export function isHrPhonePatternError(error) {
+  const raw = `${error?.message || ''} ${error?.body || ''}`
+  return /employee_(main|optional)_phone_number/i.test(raw) && /pattern|match/i.test(raw)
+}
+
+/** HR main telefoni noyob bo‘lishi kerak; o‘quvchi raqamidan mustaqil. */
 export function uniqueHrMainPhone(studentId) {
   const raw = String(studentId).replace(/-/g, '')
   let acc = 0
@@ -168,7 +171,7 @@ export async function hrCreateEmployeeForStudent(env, session, { student, login,
     employee_birth_date: defaultBirthDate(env),
     employee_gender: defaultGender(env),
     employee_main_phone_number: uniqueHrMainPhone(student.id),
-    employee_optional_phone_number: hrOptionalPhone(student.phone),
+    employee_optional_phone_number: hrContactPhone(student.phone),
     employee_phone_number_enabled_sms: [],
     employee_is_admin: false,
     employee_login: loginName,
@@ -193,15 +196,25 @@ export async function hrCreateEmployeeForStudent(env, session, { student, login,
 
   try {
     let data
+    const post = (payload) => postEmployeeCreate(env, session, payload)
     try {
-      data = await postEmployeeCreate(env, session, body)
+      data = await post(body)
     } catch (error) {
-      if (!(error instanceof HrApiError) || !isRegionNotFoundError(error)) throw error
+      if (!(error instanceof HrApiError)) throw error
       const retryBody = { ...body }
-      delete retryBody.region_id
-      delete retryBody.district_id
-      delete retryBody.street_id
-      data = await postEmployeeCreate(env, session, retryBody)
+      let changed = false
+      if (isRegionNotFoundError(error)) {
+        delete retryBody.region_id
+        delete retryBody.district_id
+        delete retryBody.street_id
+        changed = true
+      }
+      if (isHrPhonePatternError(error) && retryBody.employee_optional_phone_number !== 'null') {
+        retryBody.employee_optional_phone_number = 'null'
+        changed = true
+      }
+      if (!changed) throw error
+      data = await post(retryBody)
     }
     const employeeId = extractEmployeeId(data)
     if (!employeeId) {
