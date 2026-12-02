@@ -9,6 +9,9 @@ function splitName(full) {
   return { firstName: parts[0], lastName: parts.slice(1).join(' ') }
 }
 
+/** HR create: 998 + operator (90, 91, 93…) + 7 raqam, yoki "null". */
+const HR_PHONE = /^998[38259017][012345789]\d{7}$/
+
 function phoneDigits(phone) {
   const digits = String(phone || '').replace(/\D/g, '')
   if (digits.length === 9) return `998${digits}`
@@ -16,13 +19,18 @@ function phoneDigits(phone) {
   return digits || ''
 }
 
-/** HR da main telefon noyob bo‘lishi kerak; ota-onaning raqami takrorlanmasin. */
+function hrOptionalPhone(phone) {
+  const digits = phoneDigits(phone)
+  return HR_PHONE.test(digits) ? digits : 'null'
+}
+
+/** HR da main telefon noyob va operator kodiga mos bo‘lishi kerak. */
 export function uniqueHrMainPhone(studentId) {
   const raw = String(studentId).replace(/-/g, '')
   let acc = 0
-  for (const ch of raw) acc = (acc * 16 + parseInt(ch, 16)) >>> 0
-  const tail = String(100_000_000 + (acc % 899_999_999))
-  return `998${tail.slice(-9)}`
+  for (const ch of raw) acc = (acc * 33 + ch.charCodeAt(0)) >>> 0
+  const tail = String(acc % 10_000_000).padStart(7, '0')
+  return `99890${tail}`
 }
 
 function isPhoneDuplicateError(error) {
@@ -153,7 +161,6 @@ export async function hrCreateEmployeeForStudent(env, session, { student, login,
   const { firstName, lastName } = splitName(student.name)
   const password = crypto.randomUUID().replace(/-/g, '').slice(0, 14) + '1a'
   const loginName = login || `ks_${String(student.id).replace(/-/g, '').slice(0, 24)}`
-  const contactPhone = phoneDigits(student.phone)
   const body = {
     employee_first_name: firstName,
     employee_last_name: lastName,
@@ -161,7 +168,7 @@ export async function hrCreateEmployeeForStudent(env, session, { student, login,
     employee_birth_date: defaultBirthDate(env),
     employee_gender: defaultGender(env),
     employee_main_phone_number: uniqueHrMainPhone(student.id),
-    employee_optional_phone_number: contactPhone || '',
+    employee_optional_phone_number: hrOptionalPhone(student.phone),
     employee_phone_number_enabled_sms: [],
     employee_is_admin: false,
     employee_login: loginName,

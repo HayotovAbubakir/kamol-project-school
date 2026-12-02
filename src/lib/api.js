@@ -204,6 +204,27 @@ function mapAttendance(row) {
   }
 }
 
+function mapLeave(row) {
+  return {
+    id: row.id,
+    studentId: row.student_id,
+    groupId: row.group_id,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    reason: row.reason || '',
+    createdBy: row.created_by || null,
+  }
+}
+
+function mapHoliday(row) {
+  return {
+    id: row.id,
+    date: row.date,
+    groupId: row.group_id || '',
+    reason: row.reason || '',
+  }
+}
+
 function mapCampusVisit(row) {
   return {
     id: row.id,
@@ -247,7 +268,13 @@ function scopeQueries(db, role, scopes) {
   if (isStaff && scopes.has('payments')) queries.payments = db.from('payments').select('*').order('paid_at')
   if (isOwner && scopes.has('salaryPayments')) queries.salary = db.from('salary_payments').select('*').order('paid_at')
   if (isOwner && scopes.has('expenses')) queries.expenses = db.from('expenses').select('*').order('date', { ascending: false })
-  if (scopes.has('attendance')) queries.attendance = db.from('attendance').select('*').order('date', { ascending: false })
+  if (scopes.has('attendance')) {
+    queries.attendance = db.from('attendance').select('*').order('date', { ascending: false })
+    if (role !== 'student') {
+      queries.leaves = db.from('student_leaves').select('*').order('start_date', { ascending: false })
+      queries.holidays = db.from('school_holidays').select('*').order('date', { ascending: false })
+    }
+  }
   if (isStaff && scopes.has('campusVisits')) queries.campusVisits = db.from('campus_visits').select('*').order('date', { ascending: false })
   return queries
 }
@@ -322,7 +349,7 @@ export async function loadTables(role = 'owner', scopeList = DATA_SCOPES) {
   const needsGroups = Boolean(queries.groups)
   const { results, schedule } = await fetchQueries(queries, needsGroups)
 
-  const firstError = Object.entries(results).find(([key, result]) => !['feeHistory', 'campusVisits'].includes(key) && result.error)?.[1].error
+  const firstError = Object.entries(results).find(([key, result]) => !['feeHistory', 'campusVisits', 'leaves', 'holidays'].includes(key) && result.error)?.[1].error
   if (firstError) {
     const error = new Error(firstError.message || translate('domain.error.dataLoadFailed'))
     if (firstError.status) error.status = firstError.status
@@ -337,7 +364,11 @@ export async function loadTables(role = 'owner', scopeList = DATA_SCOPES) {
   if (scopes.has('payments')) next.payments = rows('payments').map(mapPayment)
   if (scopes.has('salaryPayments')) next.salaryPayments = rows('salary').map(mapSalary)
   if (scopes.has('expenses')) next.expenses = rows('expenses').map(mapExpense)
-  if (scopes.has('attendance')) next.attendance = rows('attendance').map(mapAttendance)
+  if (scopes.has('attendance')) {
+    next.attendance = rows('attendance').map(mapAttendance)
+    next.leaves = rows('leaves').map(mapLeave)
+    next.holidays = rows('holidays').map(mapHoliday)
+  }
   if (scopes.has('campusVisits')) next.campusVisits = rows('campusVisits').map(mapCampusVisit)
   return next
 }
@@ -850,6 +881,34 @@ export async function deleteExpense(id) {
   const db = requireClient()
   const { error } = await db.from('expenses').delete().eq('id', id)
   if (error) throw error
+}
+
+export async function saveLeave(payload) {
+  return workerApiRequest('/api/leaves', {
+    action: 'create',
+    student_id: payload.studentId,
+    group_id: payload.groupId,
+    start_date: payload.startDate,
+    end_date: payload.endDate,
+    reason: payload.reason || '',
+  })
+}
+
+export async function deleteLeave(id) {
+  return workerApiRequest('/api/leaves', { action: 'delete', id })
+}
+
+export async function saveHoliday(payload) {
+  return workerApiRequest('/api/holidays', {
+    action: 'create',
+    date: payload.date,
+    group_id: payload.groupId || '',
+    reason: payload.reason || '',
+  })
+}
+
+export async function deleteHoliday(id) {
+  return workerApiRequest('/api/holidays', { action: 'delete', id })
 }
 
 export async function markAttendance({ studentId, groupId, status, note, markedBy, overrideFace = false }) {

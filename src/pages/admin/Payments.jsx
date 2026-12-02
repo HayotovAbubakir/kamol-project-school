@@ -258,7 +258,7 @@ export default function AdminPayments() {
               required
               onChange={(e) => {
                 const student = data.students.find((s) => s.id === e.target.value)
-                const due = student ? remainingFee(student, data.payments, Number(studentForm.month), Number(studentForm.year), data.groups) : 0
+                const due = student ? remainingFee(student, data.payments, Number(studentForm.month), Number(studentForm.year), data.groups, { leaves: data.leaves, attendance: data.attendance, holidays: data.holidays }) : 0
                 setStudentForm({ ...studentForm, studentId: e.target.value, amount: due || student?.monthlyFee || '' })
               }}
               options={[

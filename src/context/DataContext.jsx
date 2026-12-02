@@ -18,6 +18,8 @@ const emptyData = {
   salaryPayments: [],
   expenses: [],
   attendance: [],
+  leaves: [],
+  holidays: [],
   campusVisits: [],
 }
 
@@ -350,6 +352,18 @@ export function DataProvider({ children }) {
       },
       async updateReceptionUser(payload) {
         await run(['users'], () => api.updateReceptionUser(payload))
+      },
+      async saveLeave(payload) {
+        await run(['attendance'], () => api.saveLeave(payload))
+      },
+      async deleteLeave(id) {
+        await run(['attendance'], () => api.deleteLeave(id))
+      },
+      async saveHoliday(payload) {
+        await run(['attendance'], () => api.saveHoliday(payload))
+      },
+      async deleteHoliday(id) {
+        await run(['attendance'], () => api.deleteHoliday(id))
       },
       async markAttendance(payload) {
         await run(['attendance'], () => api.markAttendance(payload), (prev) => {

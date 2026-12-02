@@ -18,10 +18,11 @@ import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
 import { useSiteFaceLabels } from '../../components/face/useSiteFaceLabels.js'
 import { isFaceLockedError } from '../../lib/faceApi.js'
 import { FACE_ID_ENABLED } from '../../lib/faceFeature.js'
+import { addDays, isHoliday } from '../../../shared/leave.js'
 
 export default function TeacherAttendance() {
   const { user } = useAuth()
-  const { data, markAttendance } = useData()
+  const { data, markAttendance, saveLeave, deleteLeave } = useData()
   const { t } = useLanguage()
   const { confirm } = useDialog()
   const faceLabels = useSiteFaceLabels()
@@ -36,6 +37,8 @@ export default function TeacherAttendance() {
   const [notes, setNotes] = useState({})
   const [savingId, setSavingId] = useState(null)
   const [saveError, setSaveError] = useState('')
+  const [leaveFor, setLeaveFor] = useState(null)
+  const [leaveForm, setLeaveForm] = useState({ startDate: '', endDate: '', reason: '' })
 
   const groupId = searchParams.get('group') || groups[0]?.id || ''
   const selectedGroup = data.groups.find((g) => g.id === groupId)
@@ -49,6 +52,7 @@ export default function TeacherAttendance() {
     .map((slot) => `${formatLessonTime({ time: slot.startTime, endTime: slot.endTime })}${slot.status === 'changed' ? ' · O‘zgartirilgan' : ''}`)
     .join(', ')
   const cancelledToday = todaySlots.some((slot) => slot.status === 'cancelled')
+  const holidayToday = isHoliday(date, groupId, data.holidays || [])
 
   useEffect(() => {
     if (!groups.length) return
@@ -105,6 +109,53 @@ export default function TeacherAttendance() {
     status,
     notes[studentId] ?? getRecord(studentId)?.note ?? '',
   )
+
+  const openLeave = (studentId) => {
+    const active = (data.leaves || []).find((leave) => leave.studentId === studentId && leave.groupId === groupId && leave.endDate >= date)
+    setLeaveFor(studentId)
+    setLeaveForm({
+      startDate: active?.startDate || date,
+      endDate: active?.endDate || date,
+      reason: active?.reason || '',
+    })
+  }
+
+  const applyPreset = (days) => {
+    const startDate = leaveForm.startDate || date
+    setLeaveForm((form) => ({ ...form, startDate, endDate: addDays(startDate, days - 1) }))
+  }
+
+  const submitLeave = async (studentId) => {
+    setSavingId(studentId)
+    setSaveError('')
+    try {
+      await saveLeave({
+        studentId,
+        groupId,
+        startDate: leaveForm.startDate,
+        endDate: leaveForm.endDate,
+        reason: leaveForm.reason,
+      })
+      setLeaveFor(null)
+    } catch (err) {
+      setSaveError(err.message || t('domain.error.dataLoadFailed'))
+    } finally {
+      setSavingId(null)
+    }
+  }
+
+  const removeLeave = async (leaveId, studentId) => {
+    setSavingId(studentId)
+    setSaveError('')
+    try {
+      await deleteLeave(leaveId)
+      setLeaveFor(null)
+    } catch (err) {
+      setSaveError(err.message || t('domain.error.dataLoadFailed'))
+    } finally {
+      setSavingId(null)
+    }
+  }
 
   const saveNote = (studentId) => {
     const current = getStatus(studentId)
@@ -178,7 +229,9 @@ export default function TeacherAttendance() {
                 <strong>{t('teacher.attendance.progress', { marked: markedCount, total: students.length })}</strong>
               </>
             ) : (
-              <span className="attendance-toolbar-warning">{cancelledToday ? 'Bugungi dars bekor qilingan.' : t('teacher.attendance.noLessonToday')}</span>
+              <span className="attendance-toolbar-warning">
+                {holidayToday ? t('teacher.attendance.holiday') : cancelledToday ? 'Bugungi dars bekor qilingan.' : t('teacher.attendance.noLessonToday')}
+              </span>
             )}
           </div>
         </div>
@@ -199,10 +252,10 @@ export default function TeacherAttendance() {
           </div>
         )}
 
-        {!hasLessonToday ? (
+        {!hasLessonToday && !students.length ? (
           <EmptyState
-            title={cancelledToday ? 'Dars bekor qilingan' : t('teacher.attendance.noLessonToday')}
-            description={cancelledToday ? 'Davomat belgilash shart emas.' : t('teacher.attendance.noLessonTodayHint')}
+            title={holidayToday ? t('teacher.attendance.holiday') : cancelledToday ? 'Dars bekor qilingan' : t('teacher.attendance.noLessonToday')}
+            description={holidayToday ? t('teacher.attendance.holidayHint') : cancelledToday ? 'Davomat belgilash shart emas.' : t('teacher.attendance.noLessonTodayHint')}
           />
         ) : students.length === 0 ? (
           <EmptyState title={t('teacher.attendance.noStudents')} />
@@ -232,7 +285,36 @@ export default function TeacherAttendance() {
                       />
                     )}
                   </div>
-                  {!manualOpen ? (
+                  {(() => {
+                    const activeLeave = (data.leaves || []).find((leave) => leave.studentId === student.id && leave.groupId === groupId && leave.endDate >= date && leave.startDate <= leave.endDate)
+                    return (
+                      <div className="leave-panel">
+                        {activeLeave ? <span className="status-btn active-excused">{t('teacher.attendance.excusedRange', { start: activeLeave.startDate, end: activeLeave.endDate })}</span> : null}
+                        <button type="button" className="btn btn-outline btn-sm" disabled={Boolean(savingId)} onClick={() => openLeave(student.id)}>
+                          {t('teacher.attendance.excused')}
+                        </button>
+                        {leaveFor === student.id && (
+                          <div className="leave-panel-row">
+                            <label className="field"><span>{t('teacher.attendance.from')}</span>
+                              <input type="date" className="input" value={leaveForm.startDate} onChange={(event) => setLeaveForm({ ...leaveForm, startDate: event.target.value })} />
+                            </label>
+                            <label className="field"><span>{t('teacher.attendance.to')}</span>
+                              <input type="date" className="input" value={leaveForm.endDate} onChange={(event) => setLeaveForm({ ...leaveForm, endDate: event.target.value })} />
+                            </label>
+                            <label className="field"><span>{t('teacher.attendance.reason')}</span>
+                              <input className="input" value={leaveForm.reason} placeholder={t('teacher.attendance.reasonPlaceholder')} onChange={(event) => setLeaveForm({ ...leaveForm, reason: event.target.value })} />
+                            </label>
+                            {[1, 5, 7, 30, 60].map((days) => (
+                              <button key={days} type="button" className="btn btn-ghost btn-sm" onClick={() => applyPreset(days)}>{t(`teacher.attendance.preset.${days}`)}</button>
+                            ))}
+                            <button type="button" className="btn btn-sm" disabled={Boolean(savingId)} onClick={() => submitLeave(student.id)}>{t('common.save')}</button>
+                            {activeLeave ? <button type="button" className="btn btn-outline btn-sm" disabled={Boolean(savingId)} onClick={() => removeLeave(activeLeave.id, student.id)}>{t('common.delete')}</button> : null}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
+                  {!hasLessonToday || holidayToday ? null : !manualOpen ? (
                     <div className="attendance-actions">
                       <span className={`status-btn${status ? ` active-${status}` : ''}`}>
                         {status ? t(`teacher.attendance.${status}`) : '—'}

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Badge, PageHeader } from '../../components/ui'
+import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
+import { isHoliday } from '../../../shared/leave.js'
 import { useLanguage } from '../../context/LanguageContext'
 import { attendanceArrivedAt, formatDateTime, humanizeAttendanceNote, todayISO } from '../../lib/utils'
 import AttendanceSourceTag from '../../components/face/AttendanceSourceTag.jsx'
@@ -13,16 +15,35 @@ const STATUS_KEYS = {
   present: 'admin.status.present',
   late: 'admin.status.late',
   absent: 'admin.status.absent',
+  excused: 'admin.status.excused',
 }
 
 export default function AdminAttendance() {
-  const { data, refresh } = useData()
+  const { user } = useAuth()
+  const { data, refresh, saveHoliday, deleteHoliday } = useData()
   const { t } = useLanguage()
   const faceLabels = useSiteFaceLabels()
   const [date, setDate] = useState(todayISO())
   const [finalizing, setFinalizing] = useState(false)
   const [finalizeMessage, setFinalizeMessage] = useState('')
+  const [holidayReason, setHolidayReason] = useState('')
+  const [holidayBusy, setHolidayBusy] = useState(false)
   const records = data.attendance.filter((a) => a.date === date)
+  const holiday = (data.holidays || []).find((item) => item.date === date && !item.groupId)
+  const canSetHoliday = ['owner', 'reception'].includes(user?.role)
+
+  const toggleHoliday = async () => {
+    setHolidayBusy(true)
+    setFinalizeMessage('')
+    try {
+      if (holiday) await deleteHoliday(holiday.id)
+      else await saveHoliday({ date, reason: holidayReason || t('admin.attendance.holidayOn') })
+    } catch (error) {
+      setFinalizeMessage(error.message)
+    } finally {
+      setHolidayBusy(false)
+    }
+  }
 
   const finalize = async () => {
     setFinalizing(true)
@@ -45,14 +66,25 @@ export default function AdminAttendance() {
       <div className="page-toolbar">
         <div className="field page-toolbar-field">
           <label htmlFor="attendance-date">{t('common.date')}</label>
-          <input id="attendance-date" type="date" className="input" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value || todayISO())} />
+          <input id="attendance-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value || todayISO())} />
         </div>
         {FACE_ID_ENABLED && (
           <button type="button" className="btn btn-outline page-toolbar-btn" onClick={finalize} disabled={finalizing}>
             {faceLabels.finalize()}
           </button>
         )}
-        {FACE_ID_ENABLED && finalizeMessage ? <span className="page-toolbar-note" aria-live="polite">{finalizeMessage}</span> : null}
+        {canSetHoliday && (
+          <>
+            <div className="field page-toolbar-field">
+              <label htmlFor="holiday-reason">{t('admin.attendance.holidayReason')}</label>
+              <input id="holiday-reason" className="input" value={holidayReason} onChange={(event) => setHolidayReason(event.target.value)} placeholder={t('admin.attendance.holidayOn')} />
+            </div>
+            <button type="button" className="btn btn-outline page-toolbar-btn" onClick={toggleHoliday} disabled={holidayBusy}>
+              {holiday || isHoliday(date, '', data.holidays || []) ? t('admin.attendance.holidayOff') : t('admin.attendance.holiday')}
+            </button>
+          </>
+        )}
+        {finalizeMessage ? <span className="page-toolbar-note" aria-live="polite">{finalizeMessage}</span> : null}
       </div>
       <div className="card">
         <div className="table-wrap">
@@ -73,7 +105,7 @@ export default function AdminAttendance() {
                 records.map((record) => {
                   const student = data.students.find((s) => s.id === record.studentId)
                   const group = data.groups.find((g) => g.id === record.groupId)
-                  const tone = record.status === 'present' ? 'success' : record.status === 'late' ? 'warning' : 'danger'
+                  const tone = record.status === 'present' ? 'success' : record.status === 'late' ? 'warning' : record.status === 'excused' ? 'info' : 'danger'
                   return (
                     <tr key={record.id}>
                       <td>{student?.name ?? '—'}</td>

@@ -1,4 +1,5 @@
 import { getEffectiveLesson, timeToMinutes } from '../shared/schedule.js'
+import { isHoliday } from '../shared/leave.js'
 import { tashkentClock } from '../shared/tashkent-clock.js'
 
 export const EARLY_WINDOW_MINUTES = 60
@@ -74,8 +75,15 @@ async function lessonsForGroups(env, groupIds, date) {
     env.DB.prepare(`SELECT * FROM schedule_overrides WHERE group_id IN (${placeholders}) AND reverted_at IS NULL`).bind(...ids).all(),
   ])
   const state = { versions: versions.results || [], overrides: overrides.results || [] }
+  let holidayRows = []
+  try {
+    holidayRows = (await env.DB.prepare('SELECT date, group_id FROM school_holidays WHERE date = ?').bind(date).all()).results || []
+  } catch (error) {
+    if (!/no such table/i.test(error instanceof Error ? error.message : '')) throw error
+  }
   const lessons = []
   for (const group of groups.results || []) {
+    if (isHoliday(date, group.id, holidayRows)) continue
     for (const lesson of getEffectiveLesson(group.id, date, { group, ...state })) {
       if (['cancelled', 'rescheduled'].includes(lesson.status)) continue
       lessons.push({ ...lesson, groupName: group.name })
@@ -93,6 +101,10 @@ async function upsertCheckInRow(env, { studentId, groupId, date, source, checked
     await env.DB.prepare(`INSERT INTO attendance (id, student_id, group_id, date, status, note, source, checked_in_at, late_minutes, marked_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(crypto.randomUUID(), studentId, groupId, date, decision.status, phaseNote, source, checkedIn, lateMinutes, new Date().toISOString()).run()
+    if (decision.status === 'present' || decision.status === 'late') {
+      const { reconcileLeavesForAttendance } = await import('./leave.js')
+      await reconcileLeavesForAttendance(env, { studentId, groupId, date, status: decision.status })
+    }
     return `${groupId}:${decision.status}`
   }
   if (existing.source === 'manual' && existing.checked_in_at) {
@@ -101,9 +113,13 @@ async function upsertCheckInRow(env, { studentId, groupId, date, source, checked
   if (existing.checked_in_at && existing.checked_in_at <= checkedIn) {
     return `${groupId}:kept`
   }
-  await env.DB.prepare(`UPDATE attendance SET status = ?, source = ?, checked_in_at = ?, late_minutes = ?,
+    await env.DB.prepare(`UPDATE attendance SET status = ?, source = ?, checked_in_at = ?, late_minutes = ?,
     note = ?, marked_by = NULL, marked_at = ? WHERE id = ?`)
     .bind(decision.status, source, checkedIn, lateMinutes, appendNote(existing.note, phaseNote), new Date().toISOString(), existing.id).run()
+  if (decision.status === 'present' || decision.status === 'late') {
+    const { reconcileLeavesForAttendance } = await import('./leave.js')
+    await reconcileLeavesForAttendance(env, { studentId, groupId, date, status: decision.status })
+  }
   return `${groupId}:${decision.status}`
 }
 

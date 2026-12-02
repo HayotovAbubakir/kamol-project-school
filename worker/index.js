@@ -14,6 +14,7 @@ import {
   handleFaceStaffRoutes,
 } from './face-id.js'
 import { enqueueHrStudentJob, hrIntegrationEnabled, removeStudentFromHr, runHrScheduledTasks } from './hr-yordamchi/index.js'
+import { handleLeaveRoutes, reconcileLeavesForAttendance } from './leave.js'
 import { canAccessEndpoint, canAccessTable as roleCanAccessTable } from '../shared/role-permissions.js'
 import { isValidLogin, loginBaseFromName } from '../shared/account-credentials.js'
 import { publicOrigin } from '../shared/public-origin.js'
@@ -29,6 +30,7 @@ import {
 const TABLES = new Set([
   'profiles', 'teachers', 'groups', 'students', 'telegram_links', 'group_students',
   'payments', 'salary_payments', 'expenses', 'attendance', 'campus_visits', 'staff_codes',
+  'student_leaves', 'school_holidays',
   'homework', 'homework_submissions', 'monthly_homework_report',
   'payment_audit', 'homework_review_history', 'group_fee_history',
 ])
@@ -49,6 +51,8 @@ const COLUMNS = {
   salary_payments: ['id', 'teacher_id', 'amount', 'paid_at', 'created_at'],
   expenses: ['id', 'title', 'amount', 'category', 'date', 'recorded_by', 'created_at'],
   attendance: ['id', 'student_id', 'group_id', 'date', 'status', 'note', 'marked_by', 'marked_at', 'source', 'checked_in_at', 'checked_out_at', 'late_minutes'],
+  student_leaves: ['id', 'student_id', 'group_id', 'start_date', 'end_date', 'reason', 'created_by', 'created_at'],
+  school_holidays: ['id', 'date', 'group_id', 'reason', 'created_by', 'created_at'],
   campus_visits: ['id', 'student_id', 'date', 'checked_in_at', 'checked_out_at', 'source', 'created_at'],
   staff_codes: ['id', 'code', 'role', 'user_id', 'created_by', 'is_active', 'created_at'],
   homework: ['id', 'group_id', 'teacher_id', 'title', 'description', 'due_at', 'deadline', 'file_url', 'created_at', 'updated_at'],
@@ -1126,6 +1130,13 @@ async function canRead(env, profile, table, row, cache = null) {
     }
     return false
   }
+  if (table === 'student_leaves') {
+    if (profile.role === 'student') return row.student_id === profile.student_id
+    if (STAFF.has(profile.role)) return true
+    if (profile.role === 'teacher') return (await ownedGroupIds(env, profile, cache)).includes(row.group_id)
+    return false
+  }
+  if (table === 'school_holidays') return true
   if (table === 'campus_visits') {
     if (profile.role === 'student') return row.student_id === profile.student_id
     if (STAFF.has(profile.role)) return true
@@ -1420,6 +1431,16 @@ async function mutateRows(env, profile, body, service) {
         .bind(...primary.map((column) => row[column])).first()
       outputs.push(found || row)
     }
+    if (table === 'attendance') {
+      for (const row of outputs) {
+        await reconcileLeavesForAttendance(env, {
+          studentId: row.student_id,
+          groupId: row.group_id,
+          date: row.date,
+          status: row.status,
+        })
+      }
+    }
     return body.returning ? outputs : null
   }
 
@@ -1515,6 +1536,14 @@ async function mutateRows(env, profile, body, service) {
       })
     } else await updateStatement.run()
     affected.push(updated)
+    if (table === 'attendance') {
+      await reconcileLeavesForAttendance(env, {
+        studentId: updated.student_id,
+        groupId: updated.group_id,
+        date: updated.date,
+        status: updated.status,
+      })
+    }
   }
   return body.returning ? affected : null
 }
@@ -2864,10 +2893,24 @@ async function getStudentMiniAppOverview(request, env, profile) {
         WHERE group_id IN (${groupIds.map(() => '?').join(', ')})`).bind(...groupIds).all()
     : { results: [] }
   const { year, month } = tashkentFeeMonth()
+  let leaveRows = []
+  let holidayRows = []
+  try {
+    leaveRows = (await env.DB.prepare('SELECT * FROM student_leaves WHERE student_id = ?').bind(profile.student_id).all()).results || []
+    holidayRows = (await env.DB.prepare('SELECT date, group_id FROM school_holidays').all()).results || []
+  } catch (error) {
+    if (!/no such table/i.test(error instanceof Error ? error.message : '')) throw error
+  }
+  const studentRow = await env.DB.prepare('SELECT joined_at FROM students WHERE id = ?').bind(profile.student_id).first()
   const fee = monthFeeForStudent({
+    studentId: profile.student_id,
+    joinedAt: studentRow?.joined_at || '',
     groups: overviewGroups,
     history: historyRows.results || [],
     payments: paymentRows.results || [],
+    leaves: leaveRows,
+    attendance: attendanceRows.results || [],
+    holidays: holidayRows,
     month,
     year,
   })
@@ -4426,6 +4469,7 @@ async function handleRequest(request, env) {
 
   const service = Boolean(env.BOT_API_SECRET && request.headers.get('X-Bot-Secret') === env.BOT_API_SECRET)
   const profile = await authenticate(request, env)
+  if (url.pathname === '/api/leaves' || url.pathname === '/api/holidays') return handleLeaveRoutes(request, env, profile, url.pathname)
   if (url.pathname === '/api/schedule/state'
     || url.pathname === '/api/schedule/history'
     || url.pathname === '/api/schedule/preview'

@@ -116,7 +116,8 @@ export default function AdminStudents() {
   }, [search, filteredStudents, selectedId])
 
   const selected = data.students.find((s) => s.id === selectedId) ?? filteredStudents[0] ?? null
-  const selectedDue = selected ? remainingFee(selected, data.payments, month, year) : 0
+  const feeContext = { leaves: data.leaves, attendance: data.attendance, holidays: data.holidays }
+  const selectedDue = selected ? remainingFee(selected, data.payments, month, year, data.groups, feeContext) : 0
 
   async function revealPassword() {
     if (!selected) return
@@ -497,7 +498,7 @@ export default function AdminStudents() {
     const hasFee = fee > 0
     const paid = studentPaidForMonth(data.payments, selected.id, month, year, fee)
     const paidAmount = amountPaidForMonth(data.payments, selected.id, month, year)
-    const due = remainingFee(selected, data.payments, month, year)
+    const due = remainingFee(selected, data.payments, month, year, data.groups, { leaves: data.leaves, attendance: data.attendance, holidays: data.holidays })
     const groups = (selected.groupIds || [])
       .map((id) => data.groups.find((g) => g.id === id))
       .filter(Boolean)

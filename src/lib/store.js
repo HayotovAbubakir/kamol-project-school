@@ -1,6 +1,7 @@
 import { currentMonthYear, dateParts, timesOverlap, timeToMinutes, todayISO } from './utils'
 import { translate } from '../i18n/runtime'
 import { groupFeeForMonth, parseNullableFee } from '../../shared/fees.js'
+import { feeWithPauseAndCarry, monthKeysThrough, pauseForStudentMonth } from '../../shared/leave.js'
 
 /** Pure helpers kept for charts / UI (no localStorage). */
 
@@ -167,11 +168,34 @@ export function isStudentDebtor(payments, studentId, month, year, monthlyFee = 0
   return !studentPaidForMonth(payments, studentId, month, year, fee)
 }
 
-export function remainingFee(student, payments, month, year, groups = null) {
+export function remainingFee(student, payments, month, year, groups = null, context = null) {
   const fee = groups
     ? studentMonthlyFee(student, groups, month, year)
     : (Number(student?.monthlyFee) || 0)
-  return Math.max(0, fee - amountPaidForMonth(payments, student?.id, month, year))
+  if (!context?.leaves?.length || !groups) {
+    return Math.max(0, fee - amountPaidForMonth(payments, student?.id, month, year))
+  }
+  const slots = monthKeysThrough(student?.joinedAt, month, year)
+  const chain = slots.map((slot) => {
+    const lines = (student.groupIds || []).map((groupId) => {
+      const group = groups.find((item) => item.id === groupId)
+      return { id: groupId, fee: studentGroupFee(student, group, slot.month, slot.year) }
+    })
+    return {
+      expected: lines.reduce((sum, line) => sum + line.fee, 0),
+      pause: pauseForStudentMonth({
+        student,
+        groups: lines,
+        month: slot.month,
+        year: slot.year,
+        leaves: context.leaves,
+        attendance: context.attendance,
+        holidays: context.holidays,
+      }),
+      paid: amountPaidForMonth(payments, student?.id, slot.month, slot.year),
+    }
+  })
+  return feeWithPauseAndCarry(chain).at(-1)?.remaining || 0
 }
 
 /** To‘lovni guruh ulushiga taqsimlash (ko‘p guruhda proporsional) */

@@ -34,7 +34,7 @@ export default function OwnerDebtors() {
       .filter((s) => isStudentDebtor(data.payments, s.id, month, year, s.monthlyFee))
       .map((s) => {
         const paid = amountPaidForMonth(data.payments, s.id, month, year)
-        const due = remainingFee(s, data.payments, month, year)
+        const due = remainingFee(s, data.payments, month, year, data.groups, { leaves: data.leaves, attendance: data.attendance, holidays: data.holidays })
         return {
           id: s.id,
           name: s.name,

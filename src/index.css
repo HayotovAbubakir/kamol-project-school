@@ -2830,6 +2830,8 @@ html.light .chart-tooltip {
 .status-pill-warning .status-dot { background: var(--warning); }
 .status-pill-danger { background: rgba(192, 57, 43, 0.12); color: var(--danger); border-color: rgba(192, 57, 43, 0.25); }
 .status-pill-danger .status-dot { background: var(--danger); }
+.status-pill-info { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.4); }
+.status-pill-info .status-dot { background: #38bdf8; }
 .status-pill-neutral { background: rgba(107, 114, 128, 0.12); color: var(--muted); border-color: var(--glass-border-subtle); }
 .status-pill-neutral .status-dot { background: var(--muted); }
 
@@ -4219,6 +4221,10 @@ tbody tr:hover td:last-child,
 .status-btn.active-present { background: rgba(45, 106, 79, 0.12); border-color: var(--success); color: var(--success); }
 .status-btn.active-late { background: rgba(184, 134, 11, 0.14); border-color: var(--warning); color: var(--warning); }
 .status-btn.active-absent { background: rgba(192, 57, 43, 0.12); border-color: var(--danger); color: var(--danger); }
+.status-btn.active-excused { background: rgba(56, 189, 248, 0.14); border-color: #38bdf8; color: #7dd3fc; }
+.leave-panel { display: grid; gap: 8px; margin-top: 8px; }
+.leave-panel-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.leave-panel-row .field { min-width: 140px; flex: 1; }
 
 .teacher-home {
   display: grid;

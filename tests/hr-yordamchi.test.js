@@ -42,6 +42,6 @@ describe('HR helpers', () => {
     const a = uniqueHrMainPhone('a1b2c3d4-e5f6-7890-abcd-ef1234567890')
     const b = uniqueHrMainPhone('a1b2c3d4-e5f6-7890-abcd-ef1234567890')
     expect(a).toBe(b)
-    expect(a).toMatch(/^998\d{9}$/)
+    expect(a).toMatch(/^998[38259017][012345789]\d{7}$/)
   })
 })
