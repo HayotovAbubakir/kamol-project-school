@@ -96,7 +96,7 @@ export async function syncLeaveAttendance(env, leave) {
 export async function reconcileLeavesForAttendance(env, { studentId, groupId, date, status }) {
   if (!studentId || !groupId || !date) return
   if (status && !['present', 'late', 'absent', 'excused'].includes(status)) return
-  let results = []
+  let results
   try {
     results = (await env.DB.prepare(`SELECT * FROM student_leaves
       WHERE student_id = ? AND group_id = ? AND start_date <= ? AND end_date >= ?`)
@@ -105,7 +105,7 @@ export async function reconcileLeavesForAttendance(env, { studentId, groupId, da
     if (/no such table/i.test(error instanceof Error ? error.message : '')) return
     throw error
   }
-  for (const leave of results) await syncLeaveAttendance(env, leave)
+  for (const leave of results || []) await syncLeaveAttendance(env, leave)
 }
 
 export async function handleLeaveRoutes(request, env, profile, pathname) {

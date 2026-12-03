@@ -1627,7 +1627,7 @@ async function authLogin(request, env) {
     .bind(login).first()
   const salt = row?.password_salt || '00000000000000000000000000000000'
   const iterations = Number(row?.password_iterations || PASSWORD_ITERATIONS)
-  let hash = ''
+  let hash
   try {
     hash = await derivePassword(parsed.data.password, salt, iterations)
   } catch (error) {
