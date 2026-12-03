@@ -1,7 +1,5 @@
 import { hrLogin, hrFetchAuth } from './client.js'
 import { applyHrCheckIn, applyHrCheckOut } from './attendance-import.js'
-import { lessonsForStudentDay, pruneAttendanceWithoutScheduledLesson } from '../attendance-auto.js'
-import { tashkentClock } from '../../shared/tashkent-clock.js'
 
 const PAGE_LIMIT = 50
 const OVERLAP_MS = 2 * 60 * 1000
@@ -62,19 +60,27 @@ async function ingestMonitoringWindow(env, session, start, end) {
     for (const row of rows) {
       const attendanceId = row?.attendance_id
       if (!attendanceId) continue
+      const employeeId = row?.employee?.employee_id || ''
+      const attendanceTime = row?.attendance_time || ''
+      if (employeeId && attendanceTime) {
+        const duplicate = await env.DB.prepare(
+          `SELECT attendance_id FROM hr_attendance_ingest WHERE employee_id = ? AND attendance_time = ? LIMIT 1`,
+        ).bind(employeeId, attendanceTime).first()
+        if (duplicate?.attendance_id) continue
+      }
       const insert = await env.DB.prepare(`INSERT OR IGNORE INTO hr_attendance_ingest
         (attendance_id, employee_id, attendance_time, attendance_type, raw_json)
         VALUES (?, ?, ?, ?, ?)`)
         .bind(
           attendanceId,
-          row?.employee?.employee_id || '',
-          row?.attendance_time || '',
+          employeeId,
+          attendanceTime,
           row?.attendance_type || '',
           JSON.stringify(row).slice(0, 8000),
         ).run()
-      if (insert.meta?.changes) ingested += 1
-      const appliedOne = await processIngestRow(env, attendanceId)
-      if (appliedOne) applied += 1
+      if (!insert.meta?.changes) continue
+      ingested += 1
+      if (await processIngestRow(env, attendanceId)) applied += 1
     }
     page += 1
   } while (page <= totalPage && page <= 30)
@@ -98,44 +104,32 @@ export async function runHrMonitoringPoll(env) {
   }
 
   const reprocessed = await reprocessStaleNoLessonRows(env)
-  const backfilled = await backfillMissingLessonAttendanceFromIngest(env)
-  const pruned = await pruneAttendanceWithoutScheduledLesson(env, 80)
   await setCursor(env, now.toISOString())
-  return { ...poll, deep, reprocessed, backfilled, pruned }
+  return { ...poll, deep, reprocessed }
 }
 
-/** Ingest qayta ishlangan, lekin dars kuniga attendance yozilmagan checkInlarni qayta urinadi. */
-async function backfillMissingLessonAttendanceFromIngest(env, limit = 60) {
-  const { results } = await env.DB.prepare(`SELECT attendance_id, employee_id, attendance_time FROM hr_attendance_ingest
-    WHERE attendance_type = 'checkIn' AND processed_at IS NOT NULL
-    ORDER BY attendance_time DESC LIMIT ?`).bind(limit).all()
-  let applied = 0
-  for (const row of results || []) {
-    const student = await env.DB.prepare('SELECT id FROM students WHERE hr_employee_id = ?').bind(row.employee_id).first()
-    if (!student?.id) continue
-    const scannedAt = new Date(row.attendance_time)
-    if (Number.isNaN(scannedAt.getTime())) continue
-    const { date } = tashkentClock(scannedAt)
-    const { lessons } = await lessonsForStudentDay(env, student.id, date)
-    if (!lessons.length) continue
-    const existing = await env.DB.prepare('SELECT id FROM attendance WHERE student_id = ? AND date = ? LIMIT 1')
-      .bind(student.id, date).first()
-    if (existing?.id) continue
-    await env.DB.prepare(`UPDATE hr_attendance_ingest SET processed_at = NULL, result = '' WHERE attendance_id = ?`)
-      .bind(row.attendance_id).run()
-    if (await processIngestRow(env, row.attendance_id)) applied += 1
-  }
-  return applied
+const RETRY_INGEST_MS = 6 * 60 * 60 * 1000
+
+/** Ofis xodimlari har daqiqa qayta yozilmasin. Dars yo‘q kun faqat 6 soatda bir. */
+export function shouldRetryIngestResult(result, processedAt, now = Date.now()) {
+  if (!['no_lesson', 'no_lesson_day', 'no_group'].includes(String(result || ''))) return false
+  const processed = Date.parse(processedAt || '')
+  if (!Number.isFinite(processed)) return true
+  return now - processed >= RETRY_INGEST_MS
 }
 
-/** Yangi davomat qoidalari chiqgach, avval `no_lesson` deb yopilgan ingest qatorlarini qayta urinadi. */
-async function reprocessStaleNoLessonRows(env, limit = 30) {
-  const { results } = await env.DB.prepare(`SELECT attendance_id FROM hr_attendance_ingest
+/** Yangi davomat qoidalari chiqgach, avval `no_lesson` deb yopilgan ingest qatorlarini sekin qayta urinadi. */
+async function reprocessStaleNoLessonRows(env, limit = 10) {
+  const cutoff = new Date(Date.now() - RETRY_INGEST_MS).toISOString()
+  const { results } = await env.DB.prepare(`SELECT attendance_id, result, processed_at FROM hr_attendance_ingest
     WHERE attendance_type = 'checkIn'
-      AND result IN ('no_lesson', 'no_lesson_day', 'no_group', 'unknown_employee')
-    ORDER BY attendance_time DESC LIMIT ?`).bind(limit).all()
+      AND result IN ('no_lesson', 'no_lesson_day', 'no_group')
+      AND processed_at IS NOT NULL
+      AND processed_at <= ?
+    ORDER BY attendance_time DESC LIMIT ?`).bind(cutoff, limit).all()
   let applied = 0
   for (const row of results || []) {
+    if (!shouldRetryIngestResult(row.result, row.processed_at)) continue
     await env.DB.prepare(`UPDATE hr_attendance_ingest SET processed_at = NULL, result = '' WHERE attendance_id = ?`)
       .bind(row.attendance_id).run()
     if (await processIngestRow(env, row.attendance_id)) applied += 1

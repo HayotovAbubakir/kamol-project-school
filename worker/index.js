@@ -95,7 +95,8 @@ const DatabaseSchema = z.object({
 }).strict()
 
 function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
+  const body = JSON.stringify(data, (_key, value) => (typeof value === 'bigint' ? Number(value) : value))
+  return new Response(body, {
     status,
     headers: {
       'Content-Type': 'application/json',
@@ -145,6 +146,11 @@ function fail(message, status = 400) {
   return json({ error: message }, status)
 }
 
+function isD1WriteBlocked(error) {
+  const raw = `${error?.message || ''} ${error?.cause?.message || ''} ${error?.code || ''}`
+  return /write.*limit|rows written|D1.*blocked|exceeded.*(?:daily|write)|STORAGE_WRITE|too many (?:write|requests)/i.test(raw)
+}
+
 function hex(bytes) {
   return [...new Uint8Array(bytes)].map((value) => value.toString(16).padStart(2, '0')).join('')
 }
@@ -180,7 +186,7 @@ async function hmacKey(secret) {
 async function issueToken(profile, env, tokenType, lifetimeMs, jti = crypto.randomUUID(), authMethod = 'password') {
   const payload = base64UrlEncode(JSON.stringify({
     sub: profile.id,
-    ver: profile.session_version,
+    ver: Number(profile.session_version || 0),
     typ: tokenType,
     auth_method: authMethod,
     exp: Date.now() + lifetimeMs,
@@ -197,15 +203,27 @@ async function issueSession(profile, env, passwordResetRequired = false, authMet
     issueToken(profile, env, 'refresh', 30 * 86400000, refreshId, authMethod),
   ])
   const refreshHash = hex(await crypto.subtle.digest('SHA-256', encoder.encode(refreshToken)))
-  await env.DB.prepare('INSERT INTO refresh_tokens (token_hash, account_id, expires_at) VALUES (?, ?, ?)')
-    .bind(refreshHash, profile.id, Date.now() + 30 * 86400000).run()
+  try {
+    await env.DB.prepare('INSERT INTO refresh_tokens (token_hash, account_id, expires_at) VALUES (?, ?, ?)')
+      .bind(refreshHash, profile.id, Date.now() + 30 * 86400000).run()
+  } catch (error) {
+    if (!isD1WriteBlocked(error)) throw error
+    console.error('refresh token persist skipped', error instanceof Error ? error.message : 'D1WriteBlocked')
+  }
+  const user = {}
+  for (const [key, value] of Object.entries(profile)) {
+    if (key === 'password_hash' || key === 'password_salt' || key === 'password_iterations') continue
+    user[key] = typeof value === 'bigint' ? Number(value) : value
+  }
+  user.must_reset_password = passwordResetRequired
+  user.auth_method = authMethod
   return {
-    user: { ...profile, must_reset_password: passwordResetRequired, auth_method: authMethod },
+    user,
     session: {
       access_token: accessToken,
       refresh_token: refreshToken,
       expires_at: Math.floor((Date.now() + 15 * 60 * 1000) / 1000),
-      user: { ...profile, must_reset_password: passwordResetRequired, auth_method: authMethod },
+      user,
     },
   }
 }
@@ -288,40 +306,62 @@ async function loginAttemptIdentifiers(env, request, username, telegramId, skipI
 }
 
 async function consumeLoginAttempt(env, request, username, telegramId, skipIp = false) {
+  try {
+    return await consumeLoginAttemptInner(env, request, username, telegramId, skipIp)
+  } catch (error) {
+    if (isD1WriteBlocked(error)) return true
+    throw error
+  }
+}
+
+async function consumeLoginAttemptInner(env, request, username, telegramId, skipIp = false) {
   const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
   const now = Date.now()
   const attempts = await Promise.all(identifiers.map((identifier) => env.DB.prepare(
     'SELECT attempts, window_started_at, blocked_until FROM login_attempts WHERE identifier = ?',
   ).bind(identifier).first()))
-  if (attempts.some((attempt) => attempt?.blocked_until > now)) return false
+  const attemptNumber = (value) => {
+    const number = typeof value === 'bigint' ? Number(value) : Number(value)
+    return Number.isFinite(number) ? number : 0
+  }
+  if (attempts.some((attempt) => attempt && attemptNumber(attempt.blocked_until) > now)) return false
   let allowed = true
   for (let index = 0; index < identifiers.length; index += 1) {
     const attempt = attempts[index]
-    const resetWindow = !attempt || now - attempt.window_started_at >= 15 * 60 * 1000
-    const count = resetWindow ? 1 : attempt.attempts + 1
+    const startedAt = attempt ? attemptNumber(attempt.window_started_at) : 0
+    const resetWindow = !attempt || now - startedAt >= 15 * 60 * 1000
+    const count = resetWindow ? 1 : attemptNumber(attempt.attempts) + 1
     const blockedUntil = count >= 5 ? now + 15 * 60 * 1000 : 0
     await env.DB.prepare(`INSERT INTO login_attempts (identifier, attempts, window_started_at, blocked_until)
       VALUES (?, ?, ?, ?) ON CONFLICT(identifier) DO UPDATE SET attempts = excluded.attempts,
       window_started_at = excluded.window_started_at, blocked_until = excluded.blocked_until`)
-      .bind(identifiers[index], count, resetWindow ? now : attempt.window_started_at, blockedUntil).run()
+      .bind(identifiers[index], count, resetWindow ? now : startedAt, blockedUntil).run()
     if (count >= 5) allowed = false
   }
   return allowed
 }
 
 async function clearLoginAttempts(env, request, username, telegramId, skipIp = false) {
-  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
-  if (identifiers.length) {
-    await env.DB.prepare(`DELETE FROM login_attempts WHERE identifier IN (${identifiers.map(() => '?').join(',')})`)
-      .bind(...identifiers).run()
+  try {
+    const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
+    if (identifiers.length) {
+      await env.DB.prepare(`DELETE FROM login_attempts WHERE identifier IN (${identifiers.map(() => '?').join(',')})`)
+        .bind(...identifiers).run()
+    }
+  } catch (error) {
+    if (!isD1WriteBlocked(error)) throw error
   }
 }
 
 async function logLoginFailure(env, request, username, telegramId, skipIp = false) {
-  const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
-  for (const identifierHash of identifiers) {
-    await env.DB.prepare('INSERT INTO auth_failure_events (id, identifier_hash) VALUES (?, ?)')
-      .bind(crypto.randomUUID(), identifierHash).run()
+  try {
+    const identifiers = await loginAttemptIdentifiers(env, request, username, telegramId, skipIp)
+    for (const identifierHash of identifiers) {
+      await env.DB.prepare('INSERT INTO auth_failure_events (id, identifier_hash) VALUES (?, ?)')
+        .bind(crypto.randomUUID(), identifierHash).run()
+    }
+  } catch (error) {
+    if (!isD1WriteBlocked(error)) throw error
   }
 }
 
@@ -1363,6 +1403,23 @@ async function prepareManualAttendance(env, row, overrideFace) {
   if (existing?.source === 'face' && existing.checked_in_at && !overrideFace) throw new Error(FACE_ID_LOCKED_MESSAGE)
 }
 
+async function deleteGroupRecord(env, groupId) {
+  const changes = await env.DB.prepare('SELECT id FROM schedule_changes WHERE group_id = ?').bind(groupId).all()
+  const ids = (changes.results || []).map((row) => row.id)
+  const statements = []
+  if (ids.length) {
+    statements.push(env.DB.prepare(
+      `DELETE FROM schedule_notification_outbox WHERE change_id IN (${ids.map(() => '?').join(',')})`,
+    ).bind(...ids))
+  }
+  statements.push(env.DB.prepare('DELETE FROM schedule_change_events WHERE group_id = ?').bind(groupId))
+  statements.push(env.DB.prepare('DELETE FROM schedule_overrides WHERE group_id = ?').bind(groupId))
+  statements.push(env.DB.prepare('DELETE FROM schedule_versions WHERE group_id = ?').bind(groupId))
+  statements.push(env.DB.prepare('DELETE FROM schedule_changes WHERE group_id = ?').bind(groupId))
+  statements.push(env.DB.prepare('DELETE FROM groups WHERE id = ?').bind(groupId))
+  await env.DB.batch(statements)
+}
+
 async function mutateRows(env, profile, body, service) {
   const { table, action, filters = [], values, conflict } = body
   if (!WRITABLE.has(table) || !['insert', 'upsert', 'update', 'delete'].includes(action)) throw new Error('Invalid write operation')
@@ -1471,9 +1528,13 @@ async function mutateRows(env, profile, body, service) {
         const primary = table === 'group_students'
           ? ['group_id', 'student_id']
           : table === 'telegram_links' ? ['chat_id'] : ['id']
-        const deletion = env.DB.prepare(`DELETE FROM "${table}" WHERE ${primary.map((column) => `"${column}" = ?`).join(' AND ')}`)
-          .bind(...primary.map((column) => row[column]))
-        await deletion.run()
+        if (table === 'groups') {
+          await deleteGroupRecord(env, row.id)
+        } else {
+          const deletion = env.DB.prepare(`DELETE FROM "${table}" WHERE ${primary.map((column) => `"${column}" = ?`).join(' AND ')}`)
+            .bind(...primary.map((column) => row[column]))
+          await deletion.run()
+        }
       }
       affected.push(row)
       continue
@@ -1565,8 +1626,15 @@ async function authLogin(request, env) {
     FROM profiles p JOIN accounts a ON a.id = p.id WHERE p.username = ? COLLATE NOCASE`)
     .bind(login).first()
   const salt = row?.password_salt || '00000000000000000000000000000000'
-  const iterations = row?.password_iterations || PASSWORD_ITERATIONS
-  const hash = await derivePassword(parsed.data.password, salt, iterations)
+  const iterations = Number(row?.password_iterations || PASSWORD_ITERATIONS)
+  let hash = ''
+  try {
+    hash = await derivePassword(parsed.data.password, salt, iterations)
+  } catch (error) {
+    console.error('Login hash failed', error instanceof Error ? error.message : 'UnknownError')
+    await logLoginFailure(env, request, login)
+    return fail('Login yoki parol noto‘g‘ri.', 401)
+  }
   if (!row?.password_hash || !constantTimeEqual(hash, row.password_hash) || !row.is_active || row.role === 'student') {
     await logLoginFailure(env, request, login)
     return fail('Login yoki parol noto‘g‘ri.', 401)
@@ -2468,6 +2536,9 @@ function databaseAccessError(profile, service, body) {
 
 function databaseErrorStatus(error) {
   const message = error instanceof Error ? error.message : String(error)
+  if (/Schedule change history is append-only|Schedule versions cannot be deleted/i.test(message)) {
+    return { message: 'Guruhni o‘chirib bo‘lmadi. Sahifani yangilab qayta urinib ko‘ring.', status: 409 }
+  }
   const status = /access denied/i.test(message) ? 403 : message.startsWith('FACE_ID_LOCKED') ? 409 : 400
   return { message, status }
 }
@@ -4229,7 +4300,7 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
     statements.push(env.DB.prepare(`INSERT INTO schedule_change_events
       (id, change_id, group_id, request_id, event_type, actor_id, details, created_at)
       VALUES (?, ?, ?, ?, 'created', ?, ?, ?)`)
-      .bind(crypto.randomUUID(), id, validation.group.id, parsed.data.requestId, profile.id,
+      .bind(crypto.randomUUID(), id, validation.group.id, `created:${id}`, profile.id,
         JSON.stringify({ oldData, newData, reason: parsed.data.reason }), now))
     statements.push(...await enqueueScheduleNotices(env, {
       changeId: id, group: validation.group, type: parsed.data.type, reason: parsed.data.reason,
@@ -4239,7 +4310,11 @@ async function handleScheduleRoutes(request, env, profile, pathname) {
     try {
       await env.DB.batch(statements)
     } catch (error) {
-      if (/unique|constraint/i.test(error?.message || '')) {
+      const detail = error instanceof Error ? error.message : ''
+      if (/append-only|immutable|cannot be deleted/i.test(detail)) {
+        return fail('Jadval tarixini o‘zgartirib bo‘lmadi. Sahifani yangilab qayta saqlang.', 409)
+      }
+      if (/unique|constraint/i.test(detail)) {
         const duplicate = await env.DB.prepare('SELECT id FROM schedule_changes WHERE request_id = ?')
           .bind(parsed.data.requestId).first()
         if (duplicate) return json({ data: { id: duplicate.id, duplicate: true } })
@@ -4615,7 +4690,7 @@ function secureResponse(response, origin) {
   headers.set('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()')
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
   if (!headers.has('Content-Security-Policy')) {
-    headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'")
+    headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self' https://telegram.org https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'")
   }
   if (origin) {
     headers.set('Access-Control-Allow-Origin', origin)
@@ -4650,11 +4725,13 @@ export default {
       const response = await handleRequest(request, env)
       return secureResponse(response, requestOrigin ? configuredOrigin : null)
     } catch (error) {
-      console.error('Worker request failed', {
-        path: new URL(request.url).pathname,
-        error,
-      })
-      return secureResponse(fail('Internal server error.', 500), requestOrigin ? configuredOrigin : null)
+      const detail = error instanceof Error ? `${error.name}: ${error.message}` : 'UnknownError'
+      console.error('Worker request failed', new URL(request.url).pathname, detail)
+      const quota = isD1WriteBlocked(error)
+      const publicError = quota
+        ? 'Baza yozish limiti tugadi. 00:00 UTC dan keyin qayta kiring.'
+        : 'Internal server error.'
+      return secureResponse(fail(publicError, quota ? 503 : 500), requestOrigin ? configuredOrigin : null)
     }
   },
   async scheduled(_controller, env, context) {

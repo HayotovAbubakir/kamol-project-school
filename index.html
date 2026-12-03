@@ -9,16 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>KAMOL PROJECT SCHOOL</title>
-    <script>
-      try {
-        var p = JSON.parse(localStorage.getItem('kamol-ui-prefs-v2') || localStorage.getItem('kamol-ui-prefs-v1') || '{}');
-        var root = document.documentElement;
-        root.dataset.uiMotion = p.motion === 'smooth' ? 'smooth' : 'minimal';
-        root.dataset.uiSurface = p.surface === 'glass' ? 'glass' : 'solid';
-        root.classList.toggle('ui-motion-minimal', root.dataset.uiMotion !== 'smooth');
-        root.classList.toggle('ui-surface-solid', root.dataset.uiSurface === 'solid');
-      } catch (e) {}
-    </script>
+    <script src="/ui-boot.js"></script>
   </head>
   <body>
     <div id="root"></div>

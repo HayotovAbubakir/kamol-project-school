@@ -61,7 +61,7 @@ export async function runHrStudentSyncJobs(env) {
   const { results } = await env.DB.prepare(`SELECT j.*, s.hr_employee_id, s.name, s.phone, s.login, s.hr_sync_status
     FROM hr_student_jobs j
     JOIN students s ON s.id = j.student_id
-    WHERE j.status IN ('pending', 'pending_photo', 'processing', 'error')
+    WHERE j.status IN ('pending', 'processing', 'error')
       AND j.next_attempt_at <= ?
       AND j.attempts < ?
     ORDER BY j.next_attempt_at
@@ -113,6 +113,11 @@ export async function removeStudentFromHr(env, studentOrEmployeeId) {
 }
 
 export async function runHrOrphanCleanup(env) {
+  const last = await env.DB.prepare('SELECT value FROM hr_sync_state WHERE key = ?').bind('orphan_cleanup_at').first()
+  const lastAt = Date.parse(last?.value || '')
+  if (Number.isFinite(lastAt) && Date.now() - lastAt < 6 * 60 * 60 * 1000) {
+    return { skipped: true }
+  }
   const liveStudentIds = new Set(
     ((await env.DB.prepare('SELECT id FROM students').all()).results || []).map((row) => row.id),
   )
@@ -144,6 +149,9 @@ export async function runHrOrphanCleanup(env) {
     await forgetHrEmployeeDelete(env, employeeId)
     deleted += 1
   }
+  await env.DB.prepare(`INSERT INTO hr_sync_state (key, value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+    .bind('orphan_cleanup_at', new Date().toISOString(), new Date().toISOString()).run()
   return { scanned: ids.size, deleted }
 }
 

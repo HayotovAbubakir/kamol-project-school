@@ -131,6 +131,8 @@ beforeAll(async () => {
     "CREATE TABLE schedule_changes (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE, change_type TEXT NOT NULL, actor_id TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', old_data TEXT NOT NULL, new_data TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reverted_at TEXT)",
     "CREATE TABLE schedule_overrides (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, slot_id TEXT NOT NULL, original_date TEXT NOT NULL, action TEXT NOT NULL, original_start_time TEXT NOT NULL, original_end_time TEXT NOT NULL, new_start_time TEXT, new_end_time TEXT, new_date TEXT, new_teacher_id TEXT, reason TEXT NOT NULL DEFAULT '', change_id TEXT NOT NULL, changed_by TEXT NOT NULL, changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reverted_at TEXT)",
     "CREATE TABLE schedule_change_events (id TEXT PRIMARY KEY, change_id TEXT NOT NULL, group_id TEXT NOT NULL, request_id TEXT, event_type TEXT NOT NULL, actor_id TEXT NOT NULL, details TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+    "CREATE TRIGGER schedule_change_events_no_update BEFORE UPDATE ON schedule_change_events BEGIN SELECT RAISE(ABORT, 'Schedule change history is append-only'); END",
+    "CREATE TRIGGER schedule_versions_history_no_update BEFORE UPDATE ON schedule_versions WHEN NEW.schedule != OLD.schedule BEGIN SELECT RAISE(ABORT, 'Schedule version history is immutable'); END",
     "CREATE TABLE schedule_notification_outbox (id TEXT PRIMARY KEY, change_id TEXT NOT NULL, recipient_id TEXT NOT NULL, recipient_name TEXT NOT NULL DEFAULT '', channel TEXT NOT NULL, notification_kind TEXT NOT NULL, telegram_id INTEGER, message TEXT NOT NULL, status TEXT NOT NULL, scheduled_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT NOT NULL, last_error TEXT, sent_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(change_id, recipient_id, channel, notification_kind))",
     "CREATE TABLE expenses (id TEXT PRIMARY KEY, title TEXT NOT NULL, amount REAL NOT NULL, category TEXT NOT NULL DEFAULT 'Operatsion', date TEXT NOT NULL DEFAULT (date('now')), recorded_by TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
     "CREATE INDEX payment_audit_payment_idx ON payment_audit(payment_id)",
@@ -680,6 +682,44 @@ describe('schedule change API', () => {
     expect(undoneAgain.status).toBe(200)
     expect((await undoneAgain.json()).data.reverted).toBe(true)
   })
+
+  it('deletes a group after weekly schedule history exists', async () => {
+    const owner = await loginOwner()
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date())
+    const weekday = new Date(`${today}T12:00:00Z`).getUTCDay() || 7
+    const slot = {
+      slotId: 'delete-slot', day: weekday, startTime: '11:00', endTime: '12:00', teacherId: 'teacher-one',
+    }
+    await env.DB.prepare(`INSERT INTO groups (id, name, teacher_id, schedule)
+      VALUES ('delete-history-group', 'Delete History Group', 'teacher-one', ?)`)
+      .bind(JSON.stringify([slot])).run()
+    const created = await request('/api/schedule/changes', {
+      method: 'POST',
+      token: owner.access_token,
+      body: {
+        requestId: 'delete-history-change',
+        groupId: 'delete-history-group',
+        type: 'replace',
+        validFrom: today,
+        reason: 'O‘qituvchi darsiga biriktirildi',
+        schedule: [{ ...slot, teacherId: 'teacher-two' }],
+      },
+    })
+    expect(created.status).toBe(201)
+    const removed = await request('/api/db', {
+      method: 'POST',
+      token: owner.access_token,
+      body: {
+        table: 'groups',
+        action: 'delete',
+        filters: [{ op: 'eq', column: 'id', value: 'delete-history-group' }],
+      },
+    })
+    expect(removed.status).toBe(200)
+    expect(await env.DB.prepare('SELECT id FROM groups WHERE id = ?').bind('delete-history-group').first()).toBeNull()
+  })
 })
 
 describe('D1 worker routes and authentication', () => {
@@ -970,10 +1010,7 @@ describe('D1 worker routes and authentication', () => {
       })
       expect(response.status).toBe(500)
       expect(await response.json()).toEqual({ error: 'Internal server error.' })
-      expect(errorLog).toHaveBeenCalledWith('Worker request failed', {
-        path: '/api/auth/seed-owner',
-        error: failure,
-      })
+      expect(errorLog).toHaveBeenCalledWith('Worker request failed', '/api/auth/seed-owner', 'Error: test seed failure')
     } finally {
       env.DB = originalDatabase
       errorLog.mockRestore()

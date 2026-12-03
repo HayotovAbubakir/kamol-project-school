@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { extractFileUuid } from '../worker/hr-yordamchi/files.js'
 import { extractEmployeeId, hrContactPhone, isHrPhonePatternError, studentIdFromHrDescription, uniqueHrMainPhone } from '../worker/hr-yordamchi/employees.js'
 import { appliedStudentIdFromIngestResult, decideHrFaceAction, orphanHrEmployeeIds } from '../worker/hr-yordamchi/student-sync.js'
+import { shouldRetryIngestResult } from '../worker/hr-yordamchi/monitoring.js'
 
 describe('HR helpers', () => {
   it('extractFileUuid', () => {
@@ -48,5 +49,10 @@ describe('HR helpers', () => {
     expect(hrContactPhone('+998 88 700 00 01')).toBe('998887000001')
     expect(hrContactPhone('')).toBe('null')
     expect(isHrPhonePatternError({ message: 'employee_optional_phone_number: Value does not match the required pattern' })).toBe(true)
+  })
+  it('does not reprocess unknown_employee ingest rows every minute', () => {
+    expect(shouldRetryIngestResult('unknown_employee', new Date().toISOString())).toBe(false)
+    expect(shouldRetryIngestResult('no_lesson', new Date().toISOString())).toBe(false)
+    expect(shouldRetryIngestResult('no_lesson', new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString())).toBe(true)
   })
 })
